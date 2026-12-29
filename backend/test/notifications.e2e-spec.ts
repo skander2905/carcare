@@ -180,7 +180,7 @@ describe('Reminder sweep and notifications (e2e)', () => {
 
       await me()
         .post(`/vehicles/${vehicleId}/maintenance`)
-        .send({ type: 'OIL_CHANGE', odometerKm: 120_100, totalCost: '150', scheduleId })
+        .send({ items: [{ type: 'OIL_CHANGE', scheduleId }], odometerKm: 120_100, totalCost: '150' })
         .expect(201);
       // Next due at 130,100 — nothing to say yet.
       expect((await sweep.run()).created).toBe(0);

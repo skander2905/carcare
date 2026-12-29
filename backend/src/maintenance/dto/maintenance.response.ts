@@ -1,13 +1,25 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { toMoneyString } from '../../common/http/decimal.js';
 import { MaintenanceType } from '../../generated/prisma/enums.js';
+import { byTypeOrder } from '../domain/items.js';
 import { type KmDue, type MaintenanceStatus, type TimeDue } from '../domain/due.js';
-import { type MaintenanceRecordRow } from '../maintenance.repository.js';
+import { type LastDoneRow, type MaintenanceRecordRow } from '../maintenance.repository.js';
 import { type MaintenanceSuggestions } from '../maintenance.service.js';
 import { type ScheduleWithDue } from '../schedules.service.js';
 
 const STATUSES: MaintenanceStatus[] = ['UNKNOWN', 'UPCOMING', 'DUE_SOON', 'DUE', 'OVERDUE'];
 const DIMENSION_STATUSES = STATUSES.filter((s) => s !== 'UNKNOWN');
+
+export class MaintenanceItemResponse {
+  @ApiProperty({ enum: MaintenanceType })
+  type: MaintenanceType;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  scheduleId: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Oil and filter' })
+  scheduleName: string | null;
+}
 
 export class MaintenanceRecordResponse {
   @ApiProperty({ format: 'uuid' })
@@ -23,14 +35,11 @@ export class MaintenanceRecordResponse {
   })
   expenseId: string | null;
 
-  @ApiPropertyOptional({ format: 'uuid', nullable: true })
-  scheduleId: string | null;
-
-  @ApiPropertyOptional({ nullable: true, example: 'Oil and filter' })
-  scheduleName: string | null;
-
-  @ApiProperty({ enum: MaintenanceType })
+  @ApiProperty({ enum: MaintenanceType, description: 'The headline job: the first of `items`.' })
   type: MaintenanceType;
+
+  @ApiProperty({ type: [MaintenanceItemResponse], description: 'Everything done in this visit.' })
+  items: MaintenanceItemResponse[];
 
   @ApiProperty()
   performedAt: string;
@@ -74,9 +83,12 @@ export function toRecordResponse(record: MaintenanceRecordRow): MaintenanceRecor
     id: record.id,
     vehicleId: record.vehicleId,
     expenseId: record.expenseId,
-    scheduleId: record.scheduleId,
-    scheduleName: record.schedule?.name ?? null,
     type: record.type,
+    items: [...record.items].sort(byTypeOrder).map((item) => ({
+      type: item.type,
+      scheduleId: item.scheduleId,
+      scheduleName: item.schedule?.name ?? null,
+    })),
     performedAt: record.performedAt.toISOString(),
     odometerKm: record.odometerKm,
     partsCost: toMoneyString(record.partsCost),
@@ -220,3 +232,20 @@ export class MaintenanceSuggestionsResponse {
 }
 
 export const toSuggestionsResponse = (s: MaintenanceSuggestions): MaintenanceSuggestionsResponse => s;
+
+export class LastDoneResponse {
+  @ApiProperty({ enum: MaintenanceType })
+  type: MaintenanceType;
+
+  @ApiProperty({ format: 'uuid', description: 'The visit it was last done in.' })
+  recordId: string;
+
+  @ApiProperty()
+  performedAt: string;
+
+  @ApiProperty({ example: 121_480 })
+  odometerKm: number;
+}
+
+export const toLastDoneResponse = (rows: LastDoneRow[]): LastDoneResponse[] =>
+  [...rows].sort(byTypeOrder).map((row) => ({ ...row, performedAt: row.performedAt.toISOString() }));

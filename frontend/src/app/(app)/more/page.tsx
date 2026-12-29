@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/use-auth';
 import { vehicleTitle } from '@/lib/vehicles/format';
+import { useTrackFuel } from '@/lib/preferences/use-track-fuel';
 import { useCurrentVehicle } from '@/lib/vehicles/use-current-vehicle';
 
 const ROW = 'hover:bg-muted/50 flex w-full items-center gap-3 px-4 py-3 text-left text-sm';
@@ -53,6 +54,7 @@ const THEME_LABEL: Record<string, string> = { system: 'Same as the phone', light
 export default function MorePage() {
   const { id, vehicle } = useCurrentVehicle();
   const { logout } = useAuth();
+  const [trackFuel] = useTrackFuel();
   const router = useRouter();
   const { theme = 'system', setTheme } = useTheme();
 
@@ -80,19 +82,14 @@ export default function MorePage() {
             Icon={FileText}
           />
           <Row href={`/vehicles/${id}/mileage`} label="Mileage" hint="Every reading" Icon={Gauge} />
-          <Row
-            href={`/vehicles/${id}/fuel`}
-            label="Fuel"
-            hint="Fill-ups, if you want to log them"
-            Icon={Fuel}
-          />
+          {trackFuel ? <Row href={`/vehicles/${id}/fuel`} label="Fuel" hint="Fill-ups" Icon={Fuel} /> : null}
         </Group>
       ) : null}
 
       <Group title="Account">
         <Row href="/vehicles" label="Your cars" hint="Switch, add or restore a car" Icon={Car} />
         <Row href="/notifications" label="Notifications" Icon={Inbox} />
-        <Row href="/settings" label="Settings" hint="Profile, emails, sign-in" Icon={Settings} />
+        <Row href="/settings" label="Settings" hint="Profile, emails, sign-in, fuel" Icon={Settings} />
         <li>
           {/* suppressHydrationWarning: the stored theme is only known in the browser. */}
           <button type="button" className={ROW} onClick={() => setTheme(NEXT_THEME[theme] ?? 'system')}>

@@ -1,6 +1,7 @@
 'use client';
 
 import { ConnectedAccounts } from '@/features/settings/connected-accounts';
+import { FuelSetting } from '@/features/settings/fuel-setting';
 import { NotificationSettings } from '@/features/settings/notification-settings';
 import { ProfileForm } from '@/features/settings/profile-form';
 
@@ -14,6 +15,7 @@ export default function SettingsPage() {
 
       <ProfileForm />
       <NotificationSettings />
+      <FuelSetting />
       <ConnectedAccounts />
     </div>
   );

@@ -541,6 +541,26 @@ Asked for by Skander: the app was not intuitive. Frontend only.
 API with sample data. **Not verified:** against the real API and database —
 this machine had no Docker, PostgreSQL or Redis.
 
+## Service log — delivered
+
+Asked for by Skander: what matters is what was done to the car and its papers,
+not fuel.
+
+- **One visit, several jobs.** A service lists everything done in it
+  (`maintenance_record_items`): a vidange is the oil, the oil filter and often
+  the air filter. Existing services became a visit with one item.
+- **Each job restarts its own schedule**, picked for the person: the one active
+  schedule of that type.
+- **Last changed:** `GET /vehicles/:id/maintenance/last-done` and a card on the
+  Service tab say when each part was last changed.
+- **The form** ticks what was done, with a vidange shortcut; the invoice sits
+  with the amount instead of at the bottom.
+- **Fuel is hidden** unless switched on in Settings (kept on the device).
+- Not done: a visit that cost nothing still cannot hold a paper, because papers
+  attach to the visit's cost.
+- The migration was run against an in-memory Postgres with old-shape rows; the
+  end-to-end tests were updated but not run (no database on the machine).
+
 ## Deferred by design
 
 Not built, and why: reading receipts to pre-fill an expense (OCR — needs a vision service; 4b attaches files only), multi-currency conversion (needs historical rates and a

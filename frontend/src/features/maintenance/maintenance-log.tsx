@@ -1,10 +1,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Paperclip } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -14,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AttachmentsPanel } from '@/features/expenses/attachments-panel';
 import { ApiError } from '@/lib/api/client';
 import { dayRange, formatExpenseDate } from '@/lib/expenses/format';
-import { ALL_TYPES, isFree, maintenanceLabel } from '@/lib/maintenance/format';
+import { ALL_TYPES, isFree, itemsSummary, maintenanceLabel } from '@/lib/maintenance/format';
 import { maintenanceApi, maintenanceKeys } from '@/lib/maintenance/maintenance-api';
 import {
   type MaintenanceFilters,
@@ -97,15 +96,7 @@ export function MaintenanceRow({
   return (
     <div className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{maintenanceLabel(record.type)}</span>
-          {record.scheduleName ? (
-            <Badge variant="outline" className="gap-1">
-              <CalendarClock className="size-3" aria-hidden />
-              {record.scheduleName}
-            </Badge>
-          ) : null}
-        </div>
+        <p className="text-sm font-medium">{itemsSummary(record.items)}</p>
         {record.description || record.serviceProvider ? (
           <p className="text-muted-foreground truncate text-sm">
             {[record.description, record.serviceProvider].filter(Boolean).join(' · ')}
@@ -118,7 +109,7 @@ export function MaintenanceRow({
             <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle">
               <Paperclip className="size-3" aria-hidden />
               <span className="sr-only">
-                {record.attachmentCount === 1 ? '1 invoice' : `${record.attachmentCount} invoices`}
+                {record.attachmentCount === 1 ? '1 paper' : `${record.attachmentCount} papers`}
               </span>
               <span aria-hidden>{record.attachmentCount}</span>
             </span>
@@ -141,7 +132,7 @@ export interface MaintenanceLogProps {
   currency: string;
 }
 
-/** Every service logged, newest first, with filters. */
+/** Every visit logged, newest first, with filters. */
 export function MaintenanceLog({ vehicleId, currency }: MaintenanceLogProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filesId, setFilesId] = useState<string | null>(null);
@@ -192,13 +183,13 @@ export function MaintenanceLog({ vehicleId, currency }: MaintenanceLogProps) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="maintenance-type">Job</Label>
+            <Label htmlFor="maintenance-type">Included</Label>
             <NativeSelect
               id="maintenance-type"
               value={type}
               onChange={(event) => setType(event.target.value as MaintenanceType | '')}
             >
-              <option value="">All jobs</option>
+              <option value="">Anything</option>
               {ALL_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {maintenanceLabel(value)}
@@ -278,7 +269,7 @@ export function MaintenanceLog({ vehicleId, currency }: MaintenanceLogProps) {
                               onClick={() => setFilesId((open) => (open === record.id ? null : record.id))}
                             >
                               <Paperclip className="size-3" aria-hidden />
-                              Files
+                              Papers
                             </Button>
                           ) : null}
                           <Button

@@ -8,7 +8,7 @@ import { expenseKeys, expensesApi } from '@/lib/expenses/expenses-api';
 import { formatExpenseDate } from '@/lib/expenses/format';
 import { monthToDate, sumAmounts } from '@/lib/expenses/total';
 import { type ExpenseFilters } from '@/lib/expenses/types';
-import { maintenanceLabel } from '@/lib/maintenance/format';
+import { visitTitle } from '@/lib/maintenance/format';
 import { maintenanceApi, maintenanceKeys } from '@/lib/maintenance/maintenance-api';
 import { type MaintenanceFilters } from '@/lib/maintenance/types';
 import { formatKm, formatMoney } from '@/lib/vehicles/format';
@@ -85,7 +85,7 @@ export function HomeFigures({ vehicleId, currency }: { vehicleId: string; curren
         href={`/vehicles/${vehicleId}/maintenance`}
         label="Last service"
         loading={service.isLoading}
-        value={service.isError ? '—' : last ? maintenanceLabel(last.type) : 'None yet'}
+        value={service.isError ? '—' : last ? visitTitle(last.items) : 'None yet'}
         detail={
           service.isError
             ? 'Could not load'

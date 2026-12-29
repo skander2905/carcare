@@ -5,9 +5,12 @@ import {
   formatCalendarDate,
   intervalSummary,
   isFree,
+  itemsFor,
+  itemsSummary,
   matchingSchedule,
   normaliseCost,
   sumCosts,
+  visitTitle,
 } from './format';
 import { type Due, type Schedule } from './types';
 
@@ -79,5 +82,52 @@ describe('costs', () => {
   it('knows a free service', () => {
     expect(isFree('0.000')).toBe(true);
     expect(isFree('0.001')).toBe(false);
+  });
+});
+
+describe('a visit with several jobs', () => {
+  const schedule = (id: string, type: Schedule['type'], isActive = true) =>
+    ({ id, type, isActive }) as Schedule;
+  const schedules = [
+    schedule('oil', 'OIL_CHANGE'),
+    schedule('air', 'AIR_FILTER'),
+    schedule('old', 'TIRES', false),
+  ];
+
+  it('links each ticked job to the one active schedule of its type', () => {
+    expect(itemsFor(['OIL_CHANGE', 'OIL_FILTER', 'AIR_FILTER', 'TIRES'], schedules)).toEqual([
+      { type: 'OIL_CHANGE', scheduleId: 'oil' },
+      { type: 'OIL_FILTER' },
+      { type: 'AIR_FILTER', scheduleId: 'air' },
+      { type: 'TIRES' },
+    ]);
+  });
+
+  it('keeps the links a saved visit already has, including none', () => {
+    const saved = [
+      { type: 'OIL_CHANGE' as const, scheduleId: null, scheduleName: null },
+      { type: 'AIR_FILTER' as const, scheduleId: 'former', scheduleName: 'Former' },
+    ];
+    expect(itemsFor(['OIL_CHANGE', 'AIR_FILTER'], schedules, saved)).toEqual([
+      { type: 'OIL_CHANGE' },
+      { type: 'AIR_FILTER', scheduleId: 'former' },
+    ]);
+  });
+
+  it('takes the schedule a "Log it" was opened from', () => {
+    expect(itemsFor(['TIRES'], schedules, [], { type: 'TIRES', scheduleId: 'old' })).toEqual([
+      { type: 'TIRES', scheduleId: 'old' },
+    ]);
+  });
+
+  it('names a visit in full for the log and in short for a tile', () => {
+    const items = [
+      { type: 'OIL_CHANGE' as const },
+      { type: 'OIL_FILTER' as const },
+      { type: 'AIR_FILTER' as const },
+    ];
+    expect(itemsSummary(items)).toBe('Oil change, Oil filter, Air filter');
+    expect(visitTitle(items)).toBe('Oil change +2');
+    expect(visitTitle([{ type: 'TIRES' }])).toBe('Tyres');
   });
 });

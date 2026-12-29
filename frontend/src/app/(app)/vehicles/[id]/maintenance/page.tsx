@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DuePanel, type ServiceDraft } from '@/features/maintenance/due-panel';
+import { LastChanged } from '@/features/maintenance/last-changed';
 import { MaintenanceForm } from '@/features/maintenance/maintenance-form';
 import { MaintenanceLog } from '@/features/maintenance/maintenance-log';
 import { ApiError } from '@/lib/api/client';
@@ -103,10 +104,12 @@ function VehicleMaintenance() {
             ) : (
               <Button onClick={() => openForm({})}>
                 <Plus className="size-4" aria-hidden />
-                Log a service
+                Add a service
               </Button>
             )}
           </div>
+
+          <LastChanged vehicleId={id} />
 
           <MaintenanceLog vehicleId={id} currency={vehicle.data.currency} />
         </>

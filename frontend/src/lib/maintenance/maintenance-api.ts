@@ -2,6 +2,7 @@ import { api } from '@/lib/api/client';
 import { type Paginated } from '@/lib/vehicles/types';
 import {
   type CreateRecordInput,
+  type LastDone,
   type MaintenanceFilters,
   type MaintenanceRecord,
   type MaintenanceSuggestions,
@@ -29,6 +30,8 @@ export const maintenanceApi = {
   suggestions: (vehicleId: string) =>
     api.get<MaintenanceSuggestions>(`/vehicles/${vehicleId}/maintenance/suggestions`),
 
+  lastDone: (vehicleId: string) => api.get<LastDone[]>(`/vehicles/${vehicleId}/maintenance/last-done`),
+
   schedules: (vehicleId: string) => api.get<Schedule[]>(`/vehicles/${vehicleId}/maintenance-schedules`),
 
   createSchedule: (vehicleId: string, input: ScheduleInput) =>
@@ -51,4 +54,5 @@ export const maintenanceKeys = {
     ['vehicles', vehicleId, 'maintenance', 'list', filters] as const,
   schedules: (vehicleId: string) => ['vehicles', vehicleId, 'maintenance', 'schedules'] as const,
   suggestions: (vehicleId: string) => ['vehicles', vehicleId, 'maintenance', 'suggestions'] as const,
+  lastDone: (vehicleId: string) => ['vehicles', vehicleId, 'maintenance', 'last-done'] as const,
 };

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, History } from 'lucide-react';
+import { Check, History } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -19,9 +19,10 @@ import { incurredAtFromDate, toDateInputValue } from '@/lib/expenses/format';
 import {
   ALL_TYPES,
   COMMON_TYPES,
+  VIDANGE_TYPES,
   isFree,
+  itemsFor,
   maintenanceLabel,
-  matchingSchedule,
   normaliseCost,
   sumCosts,
 } from '@/lib/maintenance/format';
@@ -36,9 +37,8 @@ import { formatMoney } from '@/lib/vehicles/format';
 import { vehicleKeys } from '@/lib/vehicles/vehicles-api';
 
 interface Values {
-  type: MaintenanceType;
-  /** '' for "doesn't count toward a schedule". */
-  scheduleId: string;
+  /** Everything ticked, in the order the chips are shown. */
+  types: MaintenanceType[];
   date: string;
   odometerKm: string;
   total: string;
@@ -49,10 +49,11 @@ interface Values {
   notes: string;
 }
 
-type Errors = Partial<Record<'date' | 'odometerKm' | 'total' | 'parts' | 'labor', string>>;
+type Errors = Partial<Record<'types' | 'date' | 'odometerKm' | 'total' | 'parts' | 'labor', string>>;
 
 function validate(values: Values, split: boolean, totalTyped: boolean): Errors {
   const errors: Errors = {};
+  if (values.types.length === 0) errors.types = 'Tick what was done';
   if (!values.date) errors.date = 'Pick a date';
 
   const km = Number(values.odometerKm);
@@ -83,13 +84,12 @@ export interface MaintenanceFormProps {
 }
 
 /**
- * Logging a service, as it appears on the invoice.
+ * Logging a visit to the garage, as it appears on the invoice.
  *
- * The job and the schedule it counts toward are chips, with the one schedule
- * that matches the job already chosen — so logging an oil change restarts the
- * oil-change countdown without anyone having to think about it. Most invoices
- * show only a total, so that is the one field asked for; parts and labour are
- * a tap away for those that split them.
+ * Everything done is ticked at once: a vidange is the oil, its filter and
+ * often the air filter. Each ticked job restarts its own schedule without
+ * anyone choosing it. Most invoices show only a total, so that is the one
+ * amount asked for; parts and labour are a tap away for those that split them.
  *
  * As on the fuel form, the mileage is a hint and never prefilled.
  */
@@ -102,13 +102,12 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
   const [errors, setErrors] = useState<Errors>({});
   const [showNotes, setShowNotes] = useState(Boolean(record?.notes));
 
-  const initialType = record?.type ?? draft?.type ?? 'OIL_CHANGE';
-  const [showAllTypes, setShowAllTypes] = useState(!COMMON_TYPES.includes(initialType));
+  const initialTypes = record ? record.items.map((item) => item.type) : draft ? [draft.type] : [];
+  const [showAllTypes, setShowAllTypes] = useState(initialTypes.some((type) => !COMMON_TYPES.includes(type)));
   const [split, setSplit] = useState(Boolean(record?.partsCost ?? record?.laborCost));
 
   const [values, setValues] = useState<Values>(() => ({
-    type: initialType,
-    scheduleId: record ? (record.scheduleId ?? '') : (draft?.scheduleId ?? ''),
+    types: initialTypes,
     date: toDateInputValue(record ? new Date(record.performedAt) : new Date()),
     odometerKm: record ? String(record.odometerKm) : '',
     total: record?.totalCost ?? '',
@@ -118,8 +117,6 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
     description: record?.description ?? '',
     notes: record?.notes ?? '',
   }));
-  // Once the person picks a schedule (or none), a change of job no longer re-picks it.
-  const [scheduleTouched, setScheduleTouched] = useState(Boolean(record ?? draft));
   // A total typed by hand is kept; one worked out from parts and labour follows
   // them. A saved record with both halves of the split had its total added up.
   const [totalTyped, setTotalTyped] = useState(Boolean(record) && !(record?.partsCost && record.laborCost));
@@ -139,21 +136,19 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
     [],
   );
 
-  /*
-   * The matching schedule, applied during render once schedules arrive and
-   * only while nobody has chosen, so it fills the blank without overriding.
-   */
-  const matched = schedules.data ? matchingSchedule(values.type, schedules.data) : null;
-  if (!scheduleTouched && schedules.data && values.scheduleId !== (matched?.id ?? '')) {
-    set({ scheduleId: matched?.id ?? '' });
-  }
+  const toggle = (types: MaintenanceType[]) =>
+    setValues((current) => {
+      const allOn = types.every((type) => current.types.includes(type));
+      const next = allOn
+        ? current.types.filter((type) => !types.includes(type))
+        : [...current.types, ...types.filter((type) => !current.types.includes(type))];
+      return { ...current, types: next };
+    });
 
-  const chooseType = (type: MaintenanceType) => set({ type });
-
-  const chooseSchedule = (scheduleId: string) => {
-    setScheduleTouched(true);
-    set({ scheduleId });
-  };
+  const items = itemsFor(values.types, schedules.data ?? [], record?.items, draft);
+  const restarts = items
+    .map((item) => schedules.data?.find((schedule) => schedule.id === item.scheduleId)?.name)
+    .filter((name): name is string => Boolean(name));
 
   const typeSplit = (field: 'parts' | 'labor', value: string) => {
     setValues((current) => {
@@ -169,10 +164,9 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
     const parts = split ? normaliseCost(values.parts) : null;
     const labor = split ? normaliseCost(values.labor) : null;
     return {
-      type: values.type,
+      items,
       performedAt: incurredAtFromDate(values.date),
       odometerKm: Number(values.odometerKm),
-      ...(values.scheduleId ? { scheduleId: values.scheduleId } : {}),
       ...(parts ? { partsCost: parts } : {}),
       ...(labor ? { laborCost: labor } : {}),
       // A worked-out total is left to the server to add up, so the two can never disagree.
@@ -188,10 +182,9 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
     const parts = split ? normaliseCost(values.parts) : null;
     const labor = split ? normaliseCost(values.labor) : null;
     return {
-      type: values.type,
+      items,
       ...(values.date === originalDate ? {} : { performedAt: incurredAtFromDate(values.date) }),
       odometerKm: Number(values.odometerKm),
-      scheduleId: values.scheduleId || null,
       partsCost: parts,
       laborCost: labor,
       ...(totalTyped || !(parts && labor) ? { totalCost: normaliseCost(values.total)! } : {}),
@@ -204,7 +197,7 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
   const save = useMutation({
     mutationFn: () => {
       if (record) return maintenanceApi.update(record.id, buildUpdate(record));
-      const { key, payload } = keys.current.submissionFor({ values, split, totalTyped }, buildCreate);
+      const { key, payload } = keys.current.submissionFor({ values, items, split, totalTyped }, buildCreate);
       return maintenanceApi.create(vehicleId, payload, key);
     },
     onSuccess: async (saved) => {
@@ -234,7 +227,7 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
   const id = (field: string) => `${idPrefix}-${field}`;
 
   const types = showAllTypes ? ALL_TYPES : COMMON_TYPES;
-  const active = (schedules.data ?? []).filter((s) => s.isActive || s.id === values.scheduleId);
+  const vidange = VIDANGE_TYPES.every((type) => values.types.includes(type));
   const providers = suggestions.data?.recentProviders ?? [];
 
   return (
@@ -242,40 +235,55 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">What was done</legend>
         <div className="flex flex-wrap gap-2">
-          {types.map((type) => (
-            <ChoiceChip key={type} selected={values.type === type} onClick={() => chooseType(type)}>
-              {maintenanceLabel(type)}
-            </ChoiceChip>
-          ))}
+          <ChoiceChip selected={vidange} onClick={() => toggle(VIDANGE_TYPES)}>
+            Vidange (oil + oil filter)
+          </ChoiceChip>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {types.map((type) => {
+            const selected = values.types.includes(type);
+            return (
+              <ChoiceChip key={type} selected={selected} onClick={() => toggle([type])}>
+                {selected ? <Check className="size-3.5" aria-hidden /> : null}
+                {maintenanceLabel(type)}
+              </ChoiceChip>
+            );
+          })}
           {showAllTypes ? null : <ChoiceChip onClick={() => setShowAllTypes(true)}>More…</ChoiceChip>}
         </div>
+        {errors.types ? (
+          <p role="alert" className="text-destructive text-xs">
+            {errors.types}
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            {restarts.length > 0
+              ? `Tick everything they changed. Restarts the countdown for: ${restarts.join(', ')}.`
+              : 'Tick everything they changed.'}
+          </p>
+        )}
       </fieldset>
 
-      {active.length > 0 ? (
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Counts toward</legend>
-          <div className="flex flex-wrap gap-2">
-            {active.map((schedule) => (
-              <ChoiceChip
-                key={schedule.id}
-                selected={values.scheduleId === schedule.id}
-                onClick={() => chooseSchedule(schedule.id)}
-              >
-                <CalendarClock className="size-3.5" aria-hidden />
-                {schedule.name}
-              </ChoiceChip>
-            ))}
-            <ChoiceChip selected={values.scheduleId === ''} onClick={() => chooseSchedule('')}>
-              No schedule
-            </ChoiceChip>
-          </div>
-          <p className="text-muted-foreground text-xs">
-            {values.scheduleId
-              ? 'Its countdown restarts from this service.'
-              : 'A one-off: no schedule restarts.'}
-          </p>
-        </fieldset>
-      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField
+          id={id('date')}
+          label="Date"
+          type="date"
+          max={toDateInputValue(new Date())}
+          value={values.date}
+          error={errors.date}
+          onChange={(event) => set({ date: event.target.value })}
+        />
+        <MileageInput
+          id={id('odometer')}
+          vehicleId={vehicleId}
+          value={values.odometerKm}
+          onChange={setOdometer}
+          date={values.date}
+          excludeSourceId={record?.id}
+          error={errors.odometerKm}
+        />
+      </div>
 
       <div className="space-y-3">
         <FormField
@@ -374,66 +382,10 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
         ) : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField
-          id={id('date')}
-          label="Date"
-          type="date"
-          max={toDateInputValue(new Date())}
-          value={values.date}
-          error={errors.date}
-          onChange={(event) => set({ date: event.target.value })}
-        />
-        <MileageInput
-          id={id('odometer')}
-          vehicleId={vehicleId}
-          value={values.odometerKm}
-          onChange={setOdometer}
-          date={values.date}
-          excludeSourceId={record?.id}
-          error={errors.odometerKm}
-        />
-      </div>
-
-      <FormField
-        id={id('description')}
-        label="Details"
-        placeholder="5W-30, Total Quartz · front pads only"
-        autoComplete="off"
-        maxLength={200}
-        value={values.description}
-        hint="Optional. Shown in the log and your costs."
-        onChange={(event) => set({ description: event.target.value })}
-      />
-
-      {showNotes ? (
-        <div className="space-y-2">
-          <Label htmlFor={id('notes')}>Notes</Label>
-          <textarea
-            id={id('notes')}
-            rows={2}
-            maxLength={2000}
-            className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2"
-            value={values.notes}
-            onChange={(event) => set({ notes: event.target.value })}
-          />
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="h-auto px-0"
-          onClick={() => setShowNotes(true)}
-        >
-          Add a note
-        </Button>
-      )}
-
       {record || free ? null : (
         <div className="space-y-2">
           <p className="text-sm font-medium">
-            Invoice <span className="text-muted-foreground font-normal">· optional</span>
+            Invoice or receipt <span className="text-muted-foreground font-normal">· optional</span>
           </p>
           {receipts.length > 0 ? (
             <ul className="space-y-1">
@@ -471,6 +423,41 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
         </div>
       )}
 
+      <FormField
+        id={id('description')}
+        label="Details"
+        placeholder="5W-30, Total Quartz · front pads only"
+        autoComplete="off"
+        maxLength={200}
+        value={values.description}
+        hint="Optional. Shown in the log and your costs."
+        onChange={(event) => set({ description: event.target.value })}
+      />
+
+      {showNotes ? (
+        <div className="space-y-2">
+          <Label htmlFor={id('notes')}>Notes</Label>
+          <textarea
+            id={id('notes')}
+            rows={2}
+            maxLength={2000}
+            className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2"
+            value={values.notes}
+            onChange={(event) => set({ notes: event.target.value })}
+          />
+        </div>
+      ) : (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto px-0"
+          onClick={() => setShowNotes(true)}
+        >
+          Add a note
+        </Button>
+      )}
+
       {serverError ? (
         <p role="alert" className="text-destructive text-sm">
           {serverError}
@@ -478,8 +465,8 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={save.isPending || uploading}>
-          {uploading ? 'Uploading…' : save.isPending ? 'Saving…' : record ? 'Save changes' : 'Log service'}
+        <Button type="submit" disabled={save.isPending || uploading || schedules.isPending}>
+          {uploading ? 'Uploading…' : save.isPending ? 'Saving…' : record ? 'Save changes' : 'Save service'}
         </Button>
         <Button type="button" variant="ghost" disabled={uploading} onClick={onDone}>
           Cancel

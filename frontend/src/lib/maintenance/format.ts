@@ -1,5 +1,12 @@
 import { formatKm } from '@/lib/vehicles/format';
-import { type Due, type MaintenanceStatus, type MaintenanceType, type Schedule } from './types';
+import {
+  type Due,
+  type MaintenanceItem,
+  type MaintenanceItemInput,
+  type MaintenanceStatus,
+  type MaintenanceType,
+  type Schedule,
+} from './types';
 
 const TYPE_LABELS: Record<MaintenanceType, string> = {
   OIL_CHANGE: 'Oil change',
@@ -22,12 +29,20 @@ export const maintenanceLabel = (type: MaintenanceType): string => TYPE_LABELS[t
 /** Shown first as chips; the rest sit behind "More". Roughly how often each job comes up. */
 export const COMMON_TYPES: MaintenanceType[] = [
   'OIL_CHANGE',
-  'TIRES',
-  'BRAKE_PADS',
-  'INSPECTION',
-  'BATTERY',
+  'OIL_FILTER',
   'AIR_FILTER',
+  'CABIN_FILTER',
+  'BRAKE_PADS',
+  'TIRES',
+  'BATTERY',
 ];
+
+/** What a vidange always includes; the air and cabin filters are ticked on top when changed. */
+export const VIDANGE_TYPES: MaintenanceType[] = ['OIL_CHANGE', 'OIL_FILTER'];
+
+/** "Oil change, Oil filter, Air filter": everything done in a visit, on one line. */
+export const itemsSummary = (items: { type: MaintenanceType }[]): string =>
+  items.map((item) => maintenanceLabel(item.type)).join(', ');
 
 export const ALL_TYPES = Object.keys(TYPE_LABELS) as MaintenanceType[];
 
@@ -149,6 +164,38 @@ export function dueProgress(due: Due): number {
 export function matchingSchedule(type: MaintenanceType, schedules: Schedule[]): Schedule | null {
   const candidates = schedules.filter((s) => s.isActive && s.type === type);
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+/** A visit in a few words, for a small tile: "Oil change +2". */
+export function visitTitle(items: { type: MaintenanceType }[]): string {
+  const [first, ...rest] = items;
+  if (!first) return '';
+  return rest.length > 0 ? `${maintenanceLabel(first.type)} +${rest.length}` : maintenanceLabel(first.type);
+}
+
+/**
+ * The ticked jobs as the API wants them, each with the schedule it restarts.
+ *
+ * A job already on the visit keeps the link it was saved with, so editing a
+ * date never re-points an old visit at a schedule created since. A job opened
+ * from a schedule's "Log it" takes that schedule. Anything else takes the one
+ * active schedule of its type.
+ */
+export function itemsFor(
+  types: MaintenanceType[],
+  schedules: Schedule[],
+  saved: MaintenanceItem[] = [],
+  draft?: { type: MaintenanceType; scheduleId: string },
+): MaintenanceItemInput[] {
+  return types.map((type) => {
+    const known = saved.find((item) => item.type === type);
+    const scheduleId = known
+      ? known.scheduleId
+      : draft?.type === type
+        ? draft.scheduleId
+        : (matchingSchedule(type, schedules)?.id ?? null);
+    return scheduleId ? { type, scheduleId } : { type };
+  });
 }
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

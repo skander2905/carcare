@@ -586,11 +586,8 @@ model MaintenanceRecord {
   expenseId String?  @unique @db.Uuid
   expense   Expense? @relation(fields: [expenseId], references: [id], onDelete: Cascade)
 
-  /// The schedule this service satisfies. Deleting the schedule keeps the
-  /// record — it still happened, and still cost what it cost.
-  scheduleId String?              @db.Uuid
-  schedule   MaintenanceSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-
+  /// The headline job: the first of `items`, kept here for the ledger's
+  /// category and the log's one-word title.
   type        MaintenanceType
   performedAt DateTime        @db.Timestamptz(3)
   /// Also a `MAINTENANCE` reading on the odometer timeline.
@@ -610,13 +607,33 @@ model MaintenanceRecord {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  /// `(vehicleId, performedAt DESC)` serves the paginated log;
-  /// `(vehicleId, type, performedAt DESC)` the log filtered by type.
-  /// `(scheduleId, performedAt)` finds a schedule's last service.
+  /// Everything done in this visit; never empty.
+  items MaintenanceRecordItem[]
+
+  /// `(vehicleId, performedAt DESC)` serves the paginated log.
   @@index([vehicleId, performedAt(sort: Desc)])
-  @@index([vehicleId, type, performedAt(sort: Desc)])
-  @@index([scheduleId, performedAt])
   @@map("maintenance_records")
+}
+
+/// One thing done during a visit. A vidange is an oil change, an oil filter
+/// and often an air filter, and each restarts its own schedule.
+model MaintenanceRecordItem {
+  id       String            @id @default(uuid(7)) @db.Uuid
+  recordId String            @db.Uuid
+  record   MaintenanceRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+
+  type MaintenanceType
+
+  /// The schedule this item satisfies. Deleting the schedule keeps the item:
+  /// it still happened.
+  scheduleId String?              @db.Uuid
+  schedule   MaintenanceSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  /// A part is changed once per visit.
+  @@unique([recordId, type])
+  /// Finds a schedule's services.
+  @@index([scheduleId])
+  @@map("maintenance_record_items")
 }
 
 /// A recurring service: "oil change every 10,000 km or 12 months".
@@ -656,7 +673,7 @@ model MaintenanceSchedule {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  records MaintenanceRecord[]
+  items MaintenanceRecordItem[]
 
   @@index([vehicleId, isActive])
   @@map("maintenance_schedules")

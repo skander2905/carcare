@@ -1,5 +1,5 @@
 import { fromUnits, toUnits } from '../../common/money/units.js';
-import { ExpenseCategory, MaintenanceType } from '../../generated/prisma/enums.js';
+import { type MaintenanceType } from '../../generated/prisma/enums.js';
 
 /** Decimal strings as the DTOs accept them; null where the user did not say. */
 export interface CostInput {
@@ -54,17 +54,6 @@ export function resolveCosts({ parts, labor, total }: CostInput): CostResult {
   return { ok: true, costs: { partsMillimes: p, laborMillimes: l, totalMillimes: t } };
 }
 
-/**
- * Where a service lands in the ledger. Tyres and inspections have categories
- * of their own, so a manual tyre purchase and a logged tyre change add up
- * together; everything else is maintenance.
- */
-export function ledgerCategory(type: MaintenanceType): ExpenseCategory {
-  if (type === MaintenanceType.TIRES) return ExpenseCategory.TIRES;
-  if (type === MaintenanceType.INSPECTION) return ExpenseCategory.INSPECTION;
-  return ExpenseCategory.MAINTENANCE;
-}
-
 const LABELS: Record<MaintenanceType, string> = {
   OIL_CHANGE: 'Oil change',
   OIL_FILTER: 'Oil filter',
@@ -81,9 +70,9 @@ const LABELS: Record<MaintenanceType, string> = {
   OTHER: 'Maintenance',
 };
 
-/** The ledger line for a service: its own description, or what kind of job it was. */
-export function ledgerDescription(type: MaintenanceType, description: string | null): string {
-  return description ?? LABELS[type];
+/** The ledger line for a visit: its own description, or what was done in it. */
+export function ledgerDescription(types: MaintenanceType[], description: string | null): string {
+  return description ?? types.map((type) => LABELS[type]).join(', ');
 }
 
 export const maintenanceLabel = (type: MaintenanceType): string => LABELS[type];

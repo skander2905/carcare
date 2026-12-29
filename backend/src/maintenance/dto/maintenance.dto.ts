@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -12,6 +15,7 @@ import {
   Matches,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/http/page-query.dto.js';
 import { IsOptionalProperty } from '../../common/validation/optional.decorator.js';
@@ -29,10 +33,33 @@ const costMessage = (field: string) => `${field} must be a decimal string with u
 const MAX_INTERVAL_KM = 1_000_000;
 const MAX_INTERVAL_MONTHS = 240;
 
-export class CreateMaintenanceRecordDto {
+const MAX_ITEMS = Object.keys(MaintenanceType).length;
+
+export class MaintenanceItemDto {
   @ApiProperty({ enum: MaintenanceType })
   @IsEnum(MaintenanceType)
   type: MaintenanceType;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: "The schedule this item satisfies; it restarts that schedule's count.",
+  })
+  @IsOptional()
+  @IsUUID()
+  scheduleId?: string;
+}
+
+export class CreateMaintenanceRecordDto {
+  @ApiProperty({
+    type: [MaintenanceItemDto],
+    description: 'Everything done in this visit; each type once.',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => MaintenanceItemDto)
+  items: MaintenanceItemDto[];
 
   @ApiPropertyOptional({ example: '2026-09-30T08:00:00.000Z', description: 'Defaults to now.' })
   @IsOptional()
@@ -48,14 +75,6 @@ export class CreateMaintenanceRecordDto {
   @Min(0)
   @Max(MAX_ODOMETER_KM)
   odometerKm: number;
-
-  @ApiPropertyOptional({
-    format: 'uuid',
-    description: "The schedule this service satisfies; it restarts that schedule's count.",
-  })
-  @IsOptional()
-  @IsUUID()
-  scheduleId?: string;
 
   @ApiPropertyOptional({ example: '120.250' })
   @IsOptional()
@@ -103,10 +122,17 @@ export class CreateMaintenanceRecordDto {
 
 /** Absent leaves a field alone; null clears it, where the column allows it. */
 export class UpdateMaintenanceRecordDto {
-  @ApiPropertyOptional({ enum: MaintenanceType })
+  @ApiPropertyOptional({
+    type: [MaintenanceItemDto],
+    description: 'Replaces the whole list when sent.',
+  })
   @IsOptionalProperty()
-  @IsEnum(MaintenanceType)
-  type?: MaintenanceType;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => MaintenanceItemDto)
+  items?: MaintenanceItemDto[];
 
   @ApiPropertyOptional()
   @IsOptionalProperty()
@@ -120,11 +146,6 @@ export class UpdateMaintenanceRecordDto {
   @Min(0)
   @Max(MAX_ODOMETER_KM)
   odometerKm?: number;
-
-  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'Null unlinks the schedule.' })
-  @IsOptional()
-  @IsUUID()
-  scheduleId?: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
@@ -170,7 +191,7 @@ export class UpdateMaintenanceRecordDto {
 }
 
 export class ListMaintenanceRecordsQueryDto extends PageQueryDto {
-  @ApiPropertyOptional({ enum: MaintenanceType })
+  @ApiPropertyOptional({ enum: MaintenanceType, description: 'Visits that included this.' })
   @IsOptional()
   @IsEnum(MaintenanceType)
   type?: MaintenanceType;

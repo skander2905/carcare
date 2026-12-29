@@ -8,18 +8,24 @@ import { type MaintenanceRecord } from '../prisma/model.types.js';
 
 /**
  * Receipts live on the ledger expense, as for fuel; a free service has no
- * expense and so no receipts. The schedule's name comes along for the log.
+ * expense and so no receipts. Each item's schedule name comes along for the log.
  */
 const RECORD_INCLUDE = {
   expense: {
     select: { _count: { select: { documents: { where: { status: DocumentStatus.READY } } } } },
   },
-  schedule: { select: { id: true, name: true } },
+  items: { select: { type: true, scheduleId: true, schedule: { select: { name: true } } } },
 } as const;
+
+export interface MaintenanceItemRow {
+  type: MaintenanceType;
+  scheduleId: string | null;
+  schedule: { name: string } | null;
+}
 
 export type MaintenanceRecordRow = MaintenanceRecord & {
   expense: { _count: { documents: number } } | null;
-  schedule: { id: string; name: string } | null;
+  items: MaintenanceItemRow[];
 };
 
 export type NewMaintenanceRecord = Omit<
@@ -39,9 +45,17 @@ export interface MaintenanceFilter {
   provider?: string;
 }
 
-/** What the due engine needs of a record: when, and at what mileage. */
+/** What the due engine needs of a service: when, and at what mileage. */
 export interface ServiceRow {
   scheduleId: string;
+  performedAt: Date;
+  odometerKm: number;
+}
+
+/** The latest visit that included a given job. */
+export interface LastDoneRow {
+  type: MaintenanceType;
+  recordId: string;
   performedAt: Date;
   odometerKm: number;
 }
@@ -111,12 +125,34 @@ export class MaintenanceRepository {
    */
   services(client: PrismaLike, scheduleIds: string[]): Promise<ServiceRow[]> {
     if (scheduleIds.length === 0) return Promise.resolve([]);
-    return client.maintenanceRecord
+    return client.maintenanceRecordItem
       .findMany({
         where: { scheduleId: { in: scheduleIds } },
-        select: { scheduleId: true, performedAt: true, odometerKm: true },
+        select: { scheduleId: true, record: { select: { performedAt: true, odometerKm: true } } },
       })
-      .then((rows) => rows as ServiceRow[]);
+      .then((rows) => rows.map(({ scheduleId, record }) => ({ scheduleId: scheduleId!, ...record })));
+  }
+
+  /** One row per job ever done on the car: its most recent visit. A car's whole history is a few dozen rows. */
+  async lastDone(vehicleId: string): Promise<LastDoneRow[]> {
+    const rows = await this.prisma.maintenanceRecordItem.findMany({
+      where: { record: { vehicleId } },
+      select: { type: true, record: { select: { id: true, performedAt: true, odometerKm: true } } },
+      orderBy: [{ record: { performedAt: 'desc' } }, { record: { odometerKm: 'desc' } }],
+    });
+
+    const latest = new Map<MaintenanceType, LastDoneRow>();
+    for (const { type, record } of rows) {
+      if (!latest.has(type)) {
+        latest.set(type, {
+          type,
+          recordId: record.id,
+          performedAt: record.performedAt,
+          odometerKm: record.odometerKm,
+        });
+      }
+    }
+    return [...latest.values()];
   }
 
   /** Workshops used recently, newest first, for the form's chips. */
@@ -143,7 +179,7 @@ export class MaintenanceRepository {
   ): Prisma.MaintenanceRecordWhereInput {
     return {
       vehicleId,
-      ...(type ? { type } : {}),
+      ...(type ? { items: { some: { type } } } : {}),
       ...(from || to ? { performedAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
       ...(provider ? { serviceProvider: { contains: escapeLike(provider), mode: 'insensitive' } } : {}),
     };

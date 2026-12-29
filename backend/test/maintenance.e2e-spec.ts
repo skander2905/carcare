@@ -10,9 +10,8 @@ const MISSING_ID = '0192f8c1-2b3d-7e4f-8a9b-1c2d3e4f5a6b';
 interface RecordBody {
   id: string;
   expenseId: string | null;
-  scheduleId: string | null;
-  scheduleName: string | null;
   type: string;
+  items: { type: string; scheduleId: string | null; scheduleName: string | null }[];
   performedAt: string;
   odometerKm: number;
   partsCost: string | null;
@@ -117,8 +116,14 @@ describe('Maintenance (e2e)', () => {
 
   const me = () => as(token);
 
+  /** A one-job visit, written the short way: `type` and `scheduleId` become its single item. */
+  const visit = ({ type = 'OIL_CHANGE', scheduleId, ...rest }: Record<string, unknown>) => ({
+    items: [{ type, ...(scheduleId ? { scheduleId } : {}) }],
+    ...rest,
+  });
+
   const create = (body: Record<string, unknown>) =>
-    me().post(`/vehicles/${vehicleId}/maintenance`).send(body);
+    me().post(`/vehicles/${vehicleId}/maintenance`).send(visit(body));
 
   const service = async (daysBack: number, odometerKm: number, extra: Record<string, unknown> = {}) =>
     (
@@ -417,7 +422,7 @@ describe('Maintenance (e2e)', () => {
       expect(oil.due.status).toBe('OVERDUE');
 
       const record = await service(0, 121_500, { scheduleId: oil.id });
-      expect(record.scheduleName).toBe('Oil change');
+      expect(record.items).toEqual([{ type: 'OIL_CHANGE', scheduleId: oil.id, scheduleName: 'Oil change' }]);
 
       const serviced = await scheduleById(oil.id);
       expect(serviced.serviceCount).toBe(1);
@@ -471,6 +476,56 @@ describe('Maintenance (e2e)', () => {
         .expect(200);
     });
 
+    it('restarts every schedule a visit covers, and reports when each job was last done', async () => {
+      const oil = await schedule({ type: 'OIL_CHANGE', intervalKm: 10_000 });
+      const air = await schedule({ type: 'AIR_FILTER', intervalKm: 20_000 });
+
+      await service(40, 105_000, { type: 'AIR_FILTER' });
+      const vidange = (
+        await me()
+          .post(`/vehicles/${vehicleId}/maintenance`)
+          .send({
+            items: [
+              { type: 'AIR_FILTER', scheduleId: air.id },
+              { type: 'OIL_FILTER' },
+              { type: 'OIL_CHANGE', scheduleId: oil.id },
+            ],
+            performedAt: daysAgo(5),
+            odometerKm: 112_000,
+            totalCost: '210',
+          })
+          .expect(201)
+      ).body as RecordBody;
+
+      expect(vidange.type).toBe('OIL_CHANGE');
+      expect(vidange.items.map((item) => item.type)).toEqual(['OIL_CHANGE', 'OIL_FILTER', 'AIR_FILTER']);
+      expect((await expense(vidange.expenseId!)).description).toBe('Oil change, Oil filter, Air filter');
+
+      expect((await scheduleById(oil.id)).due.km).toMatchObject({ lastKm: 112_000 });
+      expect((await scheduleById(air.id)).due.km).toMatchObject({ lastKm: 112_000 });
+
+      const lastDone = (await me().get(`/vehicles/${vehicleId}/maintenance/last-done`).expect(200)).body;
+      expect(lastDone).toEqual([
+        expect.objectContaining({ type: 'OIL_CHANGE', recordId: vidange.id, odometerKm: 112_000 }),
+        expect.objectContaining({ type: 'OIL_FILTER', recordId: vidange.id }),
+        expect.objectContaining({ type: 'AIR_FILTER', recordId: vidange.id, odometerKm: 112_000 }),
+      ]);
+
+      // Dropping the air filter from the visit hands its schedule back to nothing logged.
+      await me()
+        .patch(`/maintenance/${vidange.id}`)
+        .send({ items: [{ type: 'OIL_CHANGE', scheduleId: oil.id }] })
+        .expect(200);
+      expect((await scheduleById(air.id)).serviceCount).toBe(0);
+    });
+
+    it('refuses a visit that lists the same job twice', async () => {
+      await me()
+        .post(`/vehicles/${vehicleId}/maintenance`)
+        .send({ items: [{ type: 'TIRES' }, { type: 'TIRES' }], odometerKm: 110_000, totalCost: '1' })
+        .expect(400);
+    });
+
     it('keeps the services when a schedule is deleted', async () => {
       const oil = await schedule({ type: 'OIL_CHANGE', intervalKm: 10_000 });
       const record = await service(10, 110_000, { scheduleId: oil.id });
@@ -478,7 +533,10 @@ describe('Maintenance (e2e)', () => {
       await me().delete(`/maintenance-schedules/${oil.id}`).expect(204);
 
       const kept = (await me().get(`/maintenance/${record.id}`).expect(200)).body as RecordBody;
-      expect(kept).toMatchObject({ scheduleId: null, scheduleName: null, totalCost: '150.000' });
+      expect(kept).toMatchObject({
+        items: [{ type: 'OIL_CHANGE', scheduleId: null, scheduleName: null }],
+        totalCost: '150.000',
+      });
     });
   });
 
@@ -514,7 +572,7 @@ describe('Maintenance (e2e)', () => {
       await asViewer.get(`/vehicles/${vehicleId}/maintenance-schedules`).expect(200);
       await asViewer
         .post(`/vehicles/${vehicleId}/maintenance`)
-        .send({ type: 'OIL_CHANGE', odometerKm: 111_000, totalCost: '1' })
+        .send(visit({ odometerKm: 111_000, totalCost: '1' }))
         .expect(403);
       await asViewer.patch(`/maintenance/${record.id}`).send({ notes: 'x' }).expect(403);
       await asViewer.delete(`/maintenance/${record.id}`).expect(403);
@@ -529,7 +587,7 @@ describe('Maintenance (e2e)', () => {
 
   describe('idempotency', () => {
     it('logs one service for five simultaneous submits', async () => {
-      const body = { type: 'OIL_CHANGE', performedAt: daysAgo(3), odometerKm: 110_000, totalCost: '150' };
+      const body = visit({ performedAt: daysAgo(3), odometerKm: 110_000, totalCost: '150' });
       const responses = await Promise.all(
         Array.from({ length: 5 }, () =>
           me().post(`/vehicles/${vehicleId}/maintenance`).set('Idempotency-Key', 'service-race').send(body),

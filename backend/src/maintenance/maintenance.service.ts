@@ -14,13 +14,15 @@ import { OdometerService } from '../odometer/odometer.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ObjectStorage } from '../storage/object-storage.js';
 import { purgeObjects } from '../storage/purge.js';
-import { type Costs, ledgerCategory, ledgerDescription, resolveCosts } from './domain/costs.js';
+import { type Costs, ledgerDescription, resolveCosts } from './domain/costs.js';
+import { type Item, type ItemInput, byTypeOrder, ledgerCategory, resolveItems } from './domain/items.js';
 import {
   type CreateMaintenanceRecordDto,
   type ListMaintenanceRecordsQueryDto,
   type UpdateMaintenanceRecordDto,
 } from './dto/maintenance.dto.js';
 import {
+  type LastDoneRow,
   type MaintenanceRecordChanges,
   MaintenanceRepository,
   type MaintenanceRecordRow,
@@ -46,7 +48,8 @@ export interface MaintenanceSuggestions {
 
 /** The resolved figures of a record, whether it is being created or edited. */
 interface ServiceFigures {
-  type: MaintenanceType;
+  /** In headline order; never empty. */
+  types: MaintenanceType[];
   performedAt: Date;
   odometerKm: number;
   costs: Costs;
@@ -62,7 +65,10 @@ interface ServiceFigures {
  * one transaction. A free record is two — the ledger refuses a zero amount, so
  * it has no expense (ADR-019), and gains or loses one as its cost is edited.
  *
- * Whether a schedule is due is not this service's concern: linking a record
+ * A visit lists everything done in it (`items`): a vidange is an oil change,
+ * an oil filter and often an air filter.
+ *
+ * Whether a schedule is due is not this service's concern: linking an item
  * to a schedule is all it takes, because the due engine reads the schedule's
  * records every time (`SchedulesService`).
  */
@@ -100,8 +106,9 @@ export class MaintenanceService {
       if (spent) return this.replay(vehicleId, this.idempotency.replayedResourceId(spent, idempotent));
     }
 
+    const items = itemsOrThrow(dto.items);
     const figures: ServiceFigures = {
-      type: dto.type,
+      types: items.map((item) => item.type),
       performedAt: dto.performedAt ? new Date(dto.performedAt) : new Date(),
       odometerKm: dto.odometerKm,
       costs: costsOrThrow(dto.partsCost ?? null, dto.laborCost ?? null, dto.totalCost ?? null),
@@ -113,7 +120,7 @@ export class MaintenanceService {
       const record = await this.prisma.$transaction(async (tx) => {
         // Before any insert — see OdometerService.lockVehicleFor.
         await this.odometer.lockVehicleFor(tx, vehicleId);
-        if (dto.scheduleId) await this.assertSchedule(tx, vehicleId, dto.scheduleId);
+        await this.assertSchedules(tx, vehicleId, items);
 
         const expenseId =
           figures.costs.totalMillimes > 0 ? await this.createExpense(tx, vehicleId, userId, figures) : null;
@@ -122,9 +129,9 @@ export class MaintenanceService {
           vehicleId,
           createdById: userId,
           expenseId,
-          scheduleId: dto.scheduleId ?? null,
           ...recordFields(figures),
           notes: dto.notes ?? null,
+          items: { create: items },
         });
 
         await this.recordReading(tx, vehicleId, created.id, figures);
@@ -172,8 +179,9 @@ export class MaintenanceService {
       const total =
         dto.totalCost ?? (splitMoved && parts !== null && labor !== null ? null : money(existing.totalCost)!);
 
+      const items = dto.items ? itemsOrThrow(dto.items) : null;
       const figures: ServiceFigures = {
-        type: dto.type ?? existing.type,
+        types: (items ?? [...existing.items].sort(byTypeOrder)).map((item) => item.type),
         performedAt: dto.performedAt ? new Date(dto.performedAt) : existing.performedAt,
         odometerKm: dto.odometerKm ?? existing.odometerKm,
         costs: costsOrThrow(parts, labor, total),
@@ -181,7 +189,7 @@ export class MaintenanceService {
         description: dto.description === undefined ? existing.description : dto.description,
       };
 
-      if (dto.scheduleId) await this.assertSchedule(tx, vehicleId, dto.scheduleId);
+      if (items) await this.assertSchedules(tx, vehicleId, items);
 
       // Moved when the mileage or the date does, and withdrawn first so it is
       // not checked against itself — the same rule as fuel and expenses.
@@ -198,7 +206,7 @@ export class MaintenanceService {
       const changes: MaintenanceRecordChanges = {
         ...recordFields(figures),
         expenseId,
-        ...(dto.scheduleId === undefined ? {} : { scheduleId: dto.scheduleId }),
+        ...(items ? { items: { deleteMany: {}, create: items } } : {}),
         ...(dto.notes === undefined ? {} : { notes: dto.notes }),
       };
 
@@ -310,15 +318,23 @@ export class MaintenanceService {
     return expense.id;
   }
 
+  /** Each job's most recent visit, for "last changed". */
+  lastDone(vehicleId: string): Promise<LastDoneRow[]> {
+    return this.records.lastDone(vehicleId);
+  }
+
   /** A schedule on another vehicle is refused as if it did not exist, like every cross-vehicle id. */
-  private async assertSchedule(
+  private async assertSchedules(
     tx: Prisma.TransactionClient,
     vehicleId: string,
-    scheduleId: string,
+    items: Item[],
   ): Promise<void> {
-    const schedule = await this.schedules.findInVehicle(tx, scheduleId, vehicleId);
-    if (!schedule)
-      throw new BadRequestException('scheduleId does not name a maintenance schedule on this vehicle');
+    for (const { scheduleId } of items) {
+      if (!scheduleId) continue;
+      const schedule = await this.schedules.findInVehicle(tx, scheduleId, vehicleId);
+      if (!schedule)
+        throw new BadRequestException('scheduleId does not name a maintenance schedule on this vehicle');
+    }
   }
 
   private async recordReading(
@@ -348,6 +364,12 @@ export class MaintenanceService {
   }
 }
 
+function itemsOrThrow(input: ItemInput[]): Item[] {
+  const result = resolveItems(input);
+  if (!result.ok) throw new BadRequestException(result.message);
+  return result.items;
+}
+
 function costsOrThrow(parts: string | null, labor: string | null, total: string | null): Costs {
   const result = resolveCosts({ parts, labor, total });
   if (!result.ok) throw new BadRequestException(result.message);
@@ -360,7 +382,7 @@ const moneyOrNull = (millimes: number | null): string | null =>
 
 function recordFields(figures: ServiceFigures) {
   return {
-    type: figures.type,
+    type: figures.types[0],
     performedAt: figures.performedAt,
     odometerKm: figures.odometerKm,
     partsCost: moneyOrNull(figures.costs.partsMillimes),
@@ -374,12 +396,12 @@ function recordFields(figures: ServiceFigures) {
 /** The ledger's view of a service: what it cost, when, where, filed under which category. */
 function ledgerFields(figures: ServiceFigures) {
   return {
-    category: ledgerCategory(figures.type),
+    category: ledgerCategory(figures.types),
     amount: fromUnits(figures.costs.totalMillimes, 3),
     incurredAt: figures.performedAt,
     odometerKm: figures.odometerKm,
     vendor: figures.serviceProvider,
-    description: ledgerDescription(figures.type, figures.description),
+    description: ledgerDescription(figures.types, figures.description),
   };
 }
 

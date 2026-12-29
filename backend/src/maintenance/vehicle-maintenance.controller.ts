@@ -37,9 +37,11 @@ import {
   ListMaintenanceRecordsQueryDto,
 } from './dto/maintenance.dto.js';
 import {
+  LastDoneResponse,
   MaintenanceRecordResponse,
   MaintenanceSuggestionsResponse,
   ScheduleResponse,
+  toLastDoneResponse,
   toRecordResponse,
   toScheduleResponse,
   toSuggestionsResponse,
@@ -113,6 +115,16 @@ export class VehicleMaintenanceController {
     @CurrentVehicle() access: VehicleAccess,
   ): Promise<MaintenanceSuggestionsResponse> {
     return toSuggestionsResponse(await this.maintenance.suggestions(access.vehicleId));
+  }
+
+  @Get('maintenance/last-done')
+  @ApiOperation({ summary: 'When each job was last done: one row per job ever logged' })
+  @ApiOkResponse({ type: [LastDoneResponse] })
+  async lastDone(
+    @Param('vehicleId', ParseUUIDPipe) _vehicleId: string,
+    @CurrentVehicle() access: VehicleAccess,
+  ): Promise<LastDoneResponse[]> {
+    return toLastDoneResponse(await this.maintenance.lastDone(access.vehicleId));
   }
 
   @Get('maintenance-schedules')

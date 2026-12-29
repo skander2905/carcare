@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ExpenseCategory, MaintenanceType } from '../../generated/prisma/enums.js';
-import { ledgerCategory, ledgerDescription, resolveCosts } from './costs.js';
+import { MaintenanceType } from '../../generated/prisma/enums.js';
+import { ledgerDescription, resolveCosts } from './costs.js';
 
 describe('resolveCosts', () => {
   it('accepts a total alone, as most invoices show', () => {
@@ -51,15 +51,16 @@ describe('resolveCosts', () => {
   });
 });
 
-describe('ledger mapping', () => {
-  it('files tyres and inspections under their own categories', () => {
-    expect(ledgerCategory(MaintenanceType.TIRES)).toBe(ExpenseCategory.TIRES);
-    expect(ledgerCategory(MaintenanceType.INSPECTION)).toBe(ExpenseCategory.INSPECTION);
-    expect(ledgerCategory(MaintenanceType.OIL_CHANGE)).toBe(ExpenseCategory.MAINTENANCE);
+describe('ledgerDescription', () => {
+  it('describes a visit by its own words first', () => {
+    expect(ledgerDescription([MaintenanceType.OIL_CHANGE], '5W-30, Total Quartz')).toBe(
+      '5W-30, Total Quartz',
+    );
   });
 
-  it('describes a service by its own words first', () => {
-    expect(ledgerDescription(MaintenanceType.OIL_CHANGE, null)).toBe('Oil change');
-    expect(ledgerDescription(MaintenanceType.OIL_CHANGE, '5W-30, Total Quartz')).toBe('5W-30, Total Quartz');
+  it('otherwise lists what was done', () => {
+    expect(ledgerDescription([MaintenanceType.OIL_CHANGE, MaintenanceType.AIR_FILTER], null)).toBe(
+      'Oil change, Air filter',
+    );
   });
 });

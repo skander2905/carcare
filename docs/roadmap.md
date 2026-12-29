@@ -520,6 +520,27 @@ account signed up, and a full reload stayed signed in through the rewrite.
 **Not verified:** the real Vercel, Render, Neon and B2 accounts — those are
 created by Skander following the guide.
 
+## Simpler navigation — delivered
+
+Asked for by Skander: the app was not intuitive. Frontend only.
+
+- **Home is the car.** Signing in lands on it; a switcher in the header appears
+  with more than one. The placeholder dashboard is gone.
+- **Tabs:** Home, Service, Costs, More — a bottom bar on a phone, the header on
+  a desktop. One **Add** button opens three choices: service or repair, other
+  cost, mileage.
+- **A short home:** "Needs attention" (schedules and reminders in one list),
+  this month's cost, the last service, the latest entries.
+- **More** holds reminders, car details and papers, mileage, fuel, settings.
+- **Fuel is out of the way**, under More: the car's own dashboard already shows
+  consumption. Nothing was removed.
+- The cost form asks for amount, what for and date; the rest is behind "More
+  details".
+
+**Verified** in the browser on a phone and a desktop size against a stand-in
+API with sample data. **Not verified:** against the real API and database —
+this machine had no Docker, PostgreSQL or Redis.
+
 ## Deferred by design
 
 Not built, and why: reading receipts to pre-fill an expense (OCR — needs a vision service; 4b attaches files only), multi-currency conversion (needs historical rates and a

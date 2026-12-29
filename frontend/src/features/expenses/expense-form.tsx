@@ -45,7 +45,7 @@ type ParsedExpense = z.output<typeof expenseSchema>;
 
 function defaultsFor(expense?: Expense): ExpenseValues {
   return {
-    category: expense?.category ?? 'FUEL',
+    category: expense?.category ?? 'OTHER',
     amount: expense?.amount ?? '',
     date: toDateInputValue(expense ? new Date(expense.incurredAt) : new Date()),
     odometerKm: expense?.odometerKm?.toString() ?? '',
@@ -105,6 +105,10 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
   // Idempotency-Key identifies.
   const [receipts, setReceipts] = useState<File[]>([]);
   const { attach, progress, busy: uploading } = useAttachFiles(vehicleId);
+  // Three fields are enough for most costs. The rest opens on request, or when it already holds something.
+  const [showDetails, setShowDetails] = useState(
+    Boolean(expense?.odometerKm != null || expense?.vendor || expense?.description || expense?.notes),
+  );
 
   const {
     register,
@@ -132,7 +136,7 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
     onSuccess: async (saved) => {
       keys.current.reset();
       setServerError(null);
-      toast.success(expense ? 'Expense updated' : 'Expense added');
+      toast.success(expense ? 'Cost updated' : 'Cost added');
       // The ledger, the vehicle's headline mileage and its timeline can all
       // have moved, and every one of them sits under the vehicle's keys.
       await queryClient.invalidateQueries({ queryKey: vehicleKeys.all });
@@ -150,7 +154,7 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
     onError: (failure: unknown) => {
       // A 400 here is usually the mileage not fitting the timeline, and the
       // server's message names the reading in the way.
-      setServerError(failure instanceof ApiError ? failure.message : 'Could not save that expense.');
+      setServerError(failure instanceof ApiError ? failure.message : 'Could not save that cost.');
     },
   });
 
@@ -164,8 +168,19 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
       noValidate
     >
       <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          id={id('amount')}
+          label="Amount"
+          inputMode="decimal"
+          placeholder="45.500"
+          autoComplete="off"
+          className="h-11 text-lg"
+          error={errors.amount?.message}
+          {...register('amount')}
+        />
+
         <div className="space-y-2">
-          <Label htmlFor={id('category')}>Category</Label>
+          <Label htmlFor={id('category')}>What for</Label>
           <NativeSelect id={id('category')} {...register('category')}>
             {EXPENSE_CATEGORIES.map((value) => (
               <option key={value} value={value}>
@@ -176,16 +191,6 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
         </div>
 
         <FormField
-          id={id('amount')}
-          label="Amount"
-          inputMode="decimal"
-          placeholder="45.500"
-          autoComplete="off"
-          error={errors.amount?.message}
-          {...register('amount')}
-        />
-
-        <FormField
           id={id('date')}
           label="Date"
           type="date"
@@ -193,101 +198,121 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
           error={errors.date?.message}
           {...register('date')}
         />
-
-        <Controller
-          control={control}
-          name="odometerKm"
-          render={({ field }) => (
-            <MileageInput
-              id={id('odometerKm')}
-              vehicleId={vehicleId}
-              value={field.value == null ? '' : String(field.value as string | number)}
-              onChange={field.onChange}
-              date={date}
-              excludeSourceId={expense?.id}
-              optional
-              error={errors.odometerKm?.message}
-            />
-          )}
-        />
-
-        <FormField
-          id={id('vendor')}
-          label="Where"
-          placeholder="Garage, station, insurer…"
-          error={errors.vendor?.message}
-          {...register('vendor')}
-        />
-
-        <FormField
-          id={id('description')}
-          label="What for"
-          placeholder="Annual cover"
-          error={errors.description?.message}
-          {...register('description')}
-        />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={id('notes')}>Notes</Label>
-        <textarea
-          id={id('notes')}
-          rows={2}
-          aria-invalid={Boolean(errors.notes)}
-          aria-describedby={errors.notes ? id('notes-error') : undefined}
-          className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-          {...register('notes')}
-        />
-        {errors.notes ? (
-          <p id={id('notes-error')} role="alert" className="text-destructive text-sm">
-            {errors.notes.message}
-          </p>
-        ) : null}
-      </div>
+      {showDetails ? null : (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto px-0"
+          onClick={() => setShowDetails(true)}
+        >
+          More details (mileage, where, notes, receipt)
+        </Button>
+      )}
 
-      {/* Editing manages attachments from the row's Files panel instead. */}
-      {expense ? null : (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">
-            Receipts <span className="text-muted-foreground font-normal">· optional</span>
-          </p>
-          {receipts.length > 0 ? (
-            <ul className="space-y-1">
-              {receipts.map((file, index) => (
-                <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate">
-                    {file.name}{' '}
-                    <span className="text-muted-foreground text-xs">{formatFileSize(file.size)}</span>
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    aria-label={`Don't attach ${file.name}`}
-                    onClick={() => setReceipts((current) => current.filter((_, i) => i !== index))}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <AttachmentPicker
-            label="Add photo or PDF"
-            disabled={save.isPending || uploading}
-            onFiles={(files) => {
-              // Refused now, next to the picker, rather than after the expense
-              // has been saved and the upload is under way.
-              const accepted = files.filter((file) => {
-                const problem = attachmentProblem(file);
-                if (problem) toast.error(problem);
-                return problem === null;
-              });
-              setReceipts((current) => [...current, ...accepted]);
-            }}
+      {/* Hidden rather than unmounted, so the fields stay registered with the form. */}
+      <div className={showDetails ? 'space-y-4' : 'hidden'}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            control={control}
+            name="odometerKm"
+            render={({ field }) => (
+              <MileageInput
+                id={id('odometerKm')}
+                vehicleId={vehicleId}
+                value={field.value == null ? '' : String(field.value as string | number)}
+                onChange={field.onChange}
+                date={date}
+                excludeSourceId={expense?.id}
+                optional
+                error={errors.odometerKm?.message}
+              />
+            )}
+          />
+
+          <FormField
+            id={id('vendor')}
+            label="Where"
+            placeholder="Garage, station, insurer…"
+            error={errors.vendor?.message}
+            {...register('vendor')}
+          />
+
+          <FormField
+            id={id('description')}
+            label="Details"
+            placeholder="Annual cover"
+            error={errors.description?.message}
+            {...register('description')}
           />
         </div>
-      )}
+
+        <div className="space-y-2">
+          <Label htmlFor={id('notes')}>Notes</Label>
+          <textarea
+            id={id('notes')}
+            rows={2}
+            aria-invalid={Boolean(errors.notes)}
+            aria-describedby={errors.notes ? id('notes-error') : undefined}
+            className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+            {...register('notes')}
+          />
+          {errors.notes ? (
+            <p id={id('notes-error')} role="alert" className="text-destructive text-sm">
+              {errors.notes.message}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Editing manages attachments from the row's Files panel instead. */}
+        {expense ? null : (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">
+              Receipts <span className="text-muted-foreground font-normal">· optional</span>
+            </p>
+            {receipts.length > 0 ? (
+              <ul className="space-y-1">
+                {receipts.map((file, index) => (
+                  <li
+                    key={`${file.name}-${index}`}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="min-w-0 truncate">
+                      {file.name}{' '}
+                      <span className="text-muted-foreground text-xs">{formatFileSize(file.size)}</span>
+                    </span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Don't attach ${file.name}`}
+                      onClick={() => setReceipts((current) => current.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <AttachmentPicker
+              label="Add photo or PDF"
+              disabled={save.isPending || uploading}
+              onFiles={(files) => {
+                // Refused now, next to the picker, rather than after the expense
+                // has been saved and the upload is under way.
+                const accepted = files.filter((file) => {
+                  const problem = attachmentProblem(file);
+                  if (problem) toast.error(problem);
+                  return problem === null;
+                });
+                setReceipts((current) => [...current, ...accepted]);
+              }}
+            />
+          </div>
+        )}
+      </div>
 
       {serverError ? (
         <p role="alert" className="text-destructive text-sm">
@@ -298,7 +323,7 @@ export function ExpenseForm({ vehicleId, expense, onDone }: ExpenseFormProps) {
       <div className="flex flex-wrap items-center gap-2">
         {/* Disabled while pending, so a double-tap cannot send two requests. */}
         <Button type="submit" size="sm" disabled={save.isPending || uploading}>
-          {uploading ? 'Uploading…' : save.isPending ? 'Saving…' : expense ? 'Save changes' : 'Add expense'}
+          {uploading ? 'Uploading…' : save.isPending ? 'Saving…' : expense ? 'Save changes' : 'Add cost'}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={onDone}>
           Cancel

@@ -10,13 +10,13 @@ export default function VehiclesPage() {
     <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Vehicles</h1>
-          <p className="text-muted-foreground text-sm">Everything you are tracking.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Your cars</h1>
+          <p className="text-muted-foreground text-sm">Pick a car to open it.</p>
         </div>
         <Button asChild size="sm">
           <Link href="/vehicles/new">
             <Plus className="size-4" aria-hidden />
-            Add a vehicle
+            Add a car
           </Link>
         </Button>
       </div>

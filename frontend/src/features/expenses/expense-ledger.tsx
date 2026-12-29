@@ -153,7 +153,7 @@ export function ExpenseLedger({ vehicleId, currency, startAdding = false }: Expe
       {adding ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">New expense</CardTitle>
+            <CardTitle className="text-base">New cost</CardTitle>
           </CardHeader>
           <CardContent>
             <ExpenseForm vehicleId={vehicleId} onDone={() => setAdding(false)} />
@@ -162,7 +162,7 @@ export function ExpenseLedger({ vehicleId, currency, startAdding = false }: Expe
       ) : (
         <Button size="sm" onClick={() => setAdding(true)}>
           <Plus className="size-4" aria-hidden />
-          Add expense
+          Add a cost
         </Button>
       )}
 
@@ -332,9 +332,9 @@ export function ExpenseLedger({ vehicleId, currency, startAdding = false }: Expe
               ))}
             </ul>
           ) : filtered ? (
-            <p className="text-muted-foreground text-sm">No expenses match these filters.</p>
+            <p className="text-muted-foreground text-sm">No costs match these filters.</p>
           ) : (
-            <p className="text-muted-foreground text-sm">No expenses yet. Add the first one above.</p>
+            <p className="text-muted-foreground text-sm">No costs yet. Add the first one above.</p>
           )}
 
           {expenses.data && expenses.data.meta.totalPages > 1 && !invertedRange ? (

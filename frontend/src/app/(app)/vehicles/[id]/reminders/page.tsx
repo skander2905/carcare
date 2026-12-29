@@ -9,13 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RemindersPanel } from '@/features/reminders/reminders-panel';
 import { ApiError } from '@/lib/api/client';
-import { vehicleTitle } from '@/lib/vehicles/format';
 import { vehicleKeys, vehiclesApi } from '@/lib/vehicles/vehicles-api';
 
 function VehicleReminders() {
   const { id } = useParams<{ id: string }>();
-  // `?new=1` arrives from the vehicle page's "Add", and opens the form.
-  const startAdding = useSearchParams().get('new') === '1';
+  // `?new=` arrives from the Add button, and opens the form.
+  const startAdding = useSearchParams().get('new') !== null;
 
   const vehicle = useQuery({
     queryKey: vehicleKeys.detail(id),
@@ -41,18 +40,18 @@ function VehicleReminders() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-10 sm:px-6">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/vehicles/${id}`}>
+        <Link href="/more">
           <ArrowLeft className="size-4" aria-hidden />
-          {vehicle.data ? vehicleTitle(vehicle.data) : 'Vehicle'}
+          More
         </Link>
       </Button>
 
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Reminders</h1>
         <p className="text-muted-foreground text-sm">
-          Renewals and payments with a date or a mileage. Recurring services live under{' '}
+          Renewals and payments with a date or a mileage. Recurring services such as the oil change live under{' '}
           <Link href={`/vehicles/${id}/maintenance`} className="underline underline-offset-4">
-            maintenance
+            Service
           </Link>
           .
         </p>
@@ -80,11 +79,16 @@ function VehicleReminders() {
   );
 }
 
+/** A new `?new=` value remounts the page, so Add opens a fresh form each time. */
+function Keyed() {
+  return <VehicleReminders key={useSearchParams().get('new') ?? 'list'} />;
+}
+
 export default function VehicleRemindersPage() {
   // `useSearchParams` (for ?new=) needs a boundary, as on the maintenance page.
   return (
     <Suspense fallback={null}>
-      <VehicleReminders />
+      <Keyed />
     </Suspense>
   );
 }

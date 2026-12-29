@@ -14,8 +14,8 @@ import { vehicleKeys, vehiclesApi } from '@/lib/vehicles/vehicles-api';
 
 function VehicleExpenses() {
   const { id } = useParams<{ id: string }>();
-  // `?new=1` arrives from the vehicle page's "Add expense", and opens the form.
-  const startAdding = useSearchParams().get('new') === '1';
+  // `?new=` arrives from the Add button, and opens the form.
+  const startAdding = useSearchParams().get('new') !== null;
 
   const vehicle = useQuery({
     queryKey: vehicleKeys.detail(id),
@@ -48,7 +48,7 @@ function VehicleExpenses() {
       </Button>
 
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Expenses</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Costs</h1>
         {vehicle.data ? (
           <p className="text-muted-foreground text-sm">
             Every cost for {vehicleTitle(vehicle.data)} · {vehicle.data.licensePlate}
@@ -85,12 +85,17 @@ function VehicleExpenses() {
   );
 }
 
+/** A new `?new=` value remounts the page, so Add opens a fresh form each time. */
+function Keyed() {
+  return <VehicleExpenses key={useSearchParams().get('new') ?? 'list'} />;
+}
+
 export default function VehicleExpensesPage() {
   // `useSearchParams` (for ?new=) opts the tree into client rendering, so it
   // needs a boundary or the build fails on the prerender — as on /login.
   return (
     <Suspense fallback={null}>
-      <VehicleExpenses />
+      <Keyed />
     </Suspense>
   );
 }

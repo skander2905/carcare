@@ -199,7 +199,7 @@ export function VehicleForm() {
 
       <div className="flex gap-2">
         <Button type="submit" disabled={isSubmitting || create.isPending}>
-          {create.isPending ? 'Adding…' : 'Add vehicle'}
+          {create.isPending ? 'Adding…' : 'Add car'}
         </Button>
         <Button type="button" variant="ghost" onClick={() => router.back()}>
           Cancel

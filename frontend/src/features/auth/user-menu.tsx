@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Car, LayoutDashboard, LogOut, Settings } from 'lucide-react';
+import { Car, House, LogOut, Settings } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -83,15 +83,15 @@ export function UserMenu() {
 
         <DropdownMenuItem asChild>
           <Link href="/dashboard">
-            <LayoutDashboard className="size-4" aria-hidden />
-            Dashboard
+            <House className="size-4" aria-hidden />
+            Home
           </Link>
         </DropdownMenuItem>
 
         <DropdownMenuItem asChild>
           <Link href="/vehicles">
             <Car className="size-4" aria-hidden />
-            Vehicles
+            Your cars
           </Link>
         </DropdownMenuItem>
 

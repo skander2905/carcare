@@ -1,45 +1,53 @@
 'use client';
 
-import { Car, Fuel, Receipt } from 'lucide-react';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { Car, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/use-auth';
+import { useCurrentVehicle } from '@/lib/vehicles/use-current-vehicle';
 
 /**
- * Placeholder for Phase 9's real dashboard. It exists now because Phase 2 needs
- * somewhere to land after signing in, and because it is the thing that proves
- * the protected-route wiring actually works end to end.
+ * Where signing in lands. With a car it goes straight to that car; without
+ * one, the only thing to do is add it, so that is all the page offers.
  */
-const NEXT_UP = [
-  { title: 'Vehicles', description: 'Add a car and its specification. Arrives in Phase 3.', Icon: Car },
-  { title: 'Expenses', description: 'One ledger for every cost. Arrives in Phase 4.', Icon: Receipt },
-  { title: 'Fuel', description: 'Fill-ups and true consumption. Arrives in Phase 5.', Icon: Fuel },
-];
-
-export default function DashboardPage() {
+export default function StartPage() {
+  const router = useRouter();
   const { user } = useAuth();
+  const { id, isLoading } = useCurrentVehicle();
+
+  useEffect(() => {
+    if (id) router.replace(`/vehicles/${id}`);
+  }, [id, router]);
+
+  if (isLoading || id) {
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-3 px-4 py-10 sm:px-6">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-10 sm:px-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Welcome back, {user?.displayName.split(' ')[0]}
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 px-4 py-20 text-center">
+      <Car className="text-muted-foreground size-10" aria-hidden />
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Welcome{user ? `, ${user.displayName.split(' ')[0]}` : ''}
         </h1>
-        <p className="text-muted-foreground">
-          You are signed in. Your vehicles and costs will appear here as the next phases land.
+        <p className="text-muted-foreground text-sm">
+          Add your car to start. It takes four fields: make, model, year and plate.
         </p>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {NEXT_UP.map(({ title, description, Icon }) => (
-          <Card key={title}>
-            <CardHeader>
-              <Icon className="text-primary size-5" aria-hidden />
-              <CardTitle className="text-base">{title}</CardTitle>
-              <CardDescription>{description}</CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
+      <Button asChild>
+        <Link href="/vehicles/new">
+          <Plus className="size-4" aria-hidden />
+          Add your car
+        </Link>
+      </Button>
     </div>
   );
 }

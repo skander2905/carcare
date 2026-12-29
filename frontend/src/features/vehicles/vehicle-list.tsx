@@ -32,7 +32,7 @@ export function VehicleList() {
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <p role="alert" className="text-sm font-medium">
-            Could not load your vehicles
+            Could not load your cars
           </p>
           <p className="text-muted-foreground text-sm">
             {vehicles.error instanceof Error ? vehicles.error.message : 'Something went wrong.'}
@@ -51,7 +51,7 @@ export function VehicleList() {
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <Car className="text-muted-foreground size-8" aria-hidden />
           <div>
-            <p className="font-medium">No vehicles yet</p>
+            <p className="font-medium">No cars yet</p>
             <p className="text-muted-foreground text-sm">
               Add your car to start tracking what it costs to run.
             </p>
@@ -59,7 +59,7 @@ export function VehicleList() {
           <Button asChild size="sm">
             <Link href="/vehicles/new">
               <Plus className="size-4" aria-hidden />
-              Add a vehicle
+              Add a car
             </Link>
           </Button>
         </CardContent>

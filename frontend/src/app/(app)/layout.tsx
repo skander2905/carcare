@@ -1,4 +1,5 @@
-import { SiteHeader } from '@/components/layout/site-header';
+import { AppHeader } from '@/components/layout/app-header';
+import { BottomNav } from '@/components/layout/bottom-nav';
 import { VerifyEmailBanner } from '@/features/account-email/verify-email-banner';
 import { RequireAuth } from '@/features/auth/require-auth';
 
@@ -10,9 +11,11 @@ import { RequireAuth } from '@/features/auth/require-auth';
 export default function AppLayout({ children }: LayoutProps<'/'>) {
   return (
     <RequireAuth>
-      <SiteHeader />
+      <AppHeader />
       <VerifyEmailBanner />
-      <main className="flex-1">{children}</main>
+      {/* Bottom padding keeps the last row clear of the phone's tab bar. */}
+      <main className="flex-1 pb-24 sm:pb-0">{children}</main>
+      <BottomNav />
     </RequireAuth>
   );
 }

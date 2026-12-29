@@ -15,8 +15,8 @@ import { vehicleKeys, vehiclesApi } from '@/lib/vehicles/vehicles-api';
 
 function VehicleFuel() {
   const { id } = useParams<{ id: string }>();
-  // `?new=1` arrives from the vehicle page's "Log a fill-up", and opens the form.
-  const startAdding = useSearchParams().get('new') === '1';
+  // `?new=` arrives from the Add button, and opens the form.
+  const startAdding = useSearchParams().get('new') !== null;
 
   const vehicle = useQuery({
     queryKey: vehicleKeys.detail(id),
@@ -42,9 +42,9 @@ function VehicleFuel() {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-10 sm:px-6">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/vehicles/${id}`}>
+        <Link href="/more">
           <ArrowLeft className="size-4" aria-hidden />
-          {vehicle.data ? vehicleTitle(vehicle.data) : 'Vehicle'}
+          More
         </Link>
       </Button>
 
@@ -90,12 +90,17 @@ function VehicleFuel() {
   );
 }
 
+/** A new `?new=` value remounts the page, so Add opens a fresh form each time. */
+function Keyed() {
+  return <VehicleFuel key={useSearchParams().get('new') ?? 'list'} />;
+}
+
 export default function VehicleFuelPage() {
   // `useSearchParams` (for ?new=) opts the tree into client rendering, so it
   // needs a boundary or the build fails on the prerender — as on /login.
   return (
     <Suspense fallback={null}>
-      <VehicleFuel />
+      <Keyed />
     </Suspense>
   );
 }

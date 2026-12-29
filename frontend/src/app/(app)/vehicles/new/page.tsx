@@ -8,7 +8,7 @@ export default function NewVehiclePage() {
     <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-10 sm:px-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Add a vehicle</CardTitle>
+          <CardTitle className="text-xl">Add your car</CardTitle>
           <CardDescription>
             Only the first four fields are required. Everything else can be filled in later.
           </CardDescription>

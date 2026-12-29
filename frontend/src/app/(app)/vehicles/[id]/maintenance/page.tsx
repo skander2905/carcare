@@ -20,8 +20,8 @@ type Adding = Partial<ServiceDraft> | null;
 
 function VehicleMaintenance() {
   const { id } = useParams<{ id: string }>();
-  // `?new=1` arrives from the vehicle page's "Log a service", and opens the form.
-  const [adding, setAdding] = useState<Adding>(useSearchParams().get('new') === '1' ? {} : null);
+  // `?new=` arrives from the Add button, and opens the form.
+  const [adding, setAdding] = useState<Adding>(useSearchParams().get('new') !== null ? {} : null);
   // Bumped on every "Log it", so a second one restarts the form rather than keeping the first's input.
   const [formKey, setFormKey] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
@@ -64,10 +64,10 @@ function VehicleMaintenance() {
       </Button>
 
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Maintenance</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Service</h1>
         {vehicle.data ? (
           <p className="text-muted-foreground text-sm">
-            Schedules and service history for {vehicleTitle(vehicle.data)} · {vehicle.data.licensePlate}
+            What is due and what was done on {vehicleTitle(vehicle.data)} · {vehicle.data.licensePlate}
           </p>
         ) : null}
       </div>
@@ -132,11 +132,16 @@ function VehicleMaintenance() {
   );
 }
 
+/** A new `?new=` value remounts the page, so Add opens a fresh form each time. */
+function Keyed() {
+  return <VehicleMaintenance key={useSearchParams().get('new') ?? 'list'} />;
+}
+
 export default function VehicleMaintenancePage() {
   // `useSearchParams` (for ?new=) needs a boundary, as on the fuel page.
   return (
     <Suspense fallback={null}>
-      <VehicleMaintenance />
+      <Keyed />
     </Suspense>
   );
 }

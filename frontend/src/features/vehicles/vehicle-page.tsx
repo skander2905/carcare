@@ -14,13 +14,15 @@ import { vehicleKeys, vehiclesApi } from '@/lib/vehicles/vehicles-api';
 export interface VehiclePageProps {
   /** Omitted on the car's own home, which writes its heading itself. */
   title?: string;
+  /** One line under the title, once the car is known. */
+  subtitle?: (vehicle: Vehicle) => ReactNode;
   /** Where the back link leads; none on the car's home. */
   back?: { href: string; label: string };
   children: (vehicle: Vehicle) => ReactNode;
 }
 
 /** Loads the car in the address and handles its three ways of not arriving. */
-export function VehiclePage({ title, back, children }: VehiclePageProps) {
+export function VehiclePage({ title, subtitle, back, children }: VehiclePageProps) {
   const { id } = useParams<{ id: string }>();
 
   const vehicle = useQuery({
@@ -55,7 +57,14 @@ export function VehiclePage({ title, back, children }: VehiclePageProps) {
         </Button>
       ) : null}
 
-      {title ? <h1 className="text-2xl font-semibold tracking-tight">{title}</h1> : null}
+      {title ? (
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          {subtitle && vehicle.data ? (
+            <p className="text-muted-foreground text-sm">{subtitle(vehicle.data)}</p>
+          ) : null}
+        </div>
+      ) : null}
 
       {vehicle.data ? (
         children(vehicle.data)

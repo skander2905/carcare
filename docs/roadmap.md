@@ -524,8 +524,8 @@ created by Skander following the guide.
 
 Asked for by Skander: the app was not intuitive. Frontend only.
 
-- **Home is the car.** Signing in lands on it; a switcher in the header appears
-  with more than one. The placeholder dashboard is gone.
+- **Home is the car.** Signing in lands on it; a switcher in the header names it
+  and leads to the others. The placeholder dashboard is gone.
 - **Tabs:** Home, Service, Costs, More — a bottom bar on a phone, the header on
   a desktop. One **Add** button opens three choices: service or repair, other
   cost, mileage.

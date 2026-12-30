@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -18,6 +18,20 @@ export const metadata: Metadata = {
   },
   description:
     'Track fuel, maintenance, expenses and documents for your vehicles, and see the true cost per kilometre.',
+  applicationName: env.appName,
+  // Opens full screen, without Safari's bars, when launched from the iPhone home screen.
+  appleWebApp: { capable: true, title: env.appName, statusBarStyle: 'default' },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  // Without `cover`, env(safe-area-inset-*) is always 0 and the tab bar sits under the home indicator.
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a0a0a' },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

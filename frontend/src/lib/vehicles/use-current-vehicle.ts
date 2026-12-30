@@ -19,12 +19,24 @@ function readStored(): string | null {
   }
 }
 
+/** Called on sign-out, so the next person on this browser does not land on this car. */
+export function forgetCurrentVehicle(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage refused: there was nothing remembered either.
+  }
+}
+
 export interface CurrentVehicle {
   /** The car the navigation points at; null when there is none yet. */
   id: string | null;
   vehicle: Vehicle | null;
   vehicles: Vehicle[];
   isLoading: boolean;
+  /** The list could not be read: not the same thing as having no car. */
+  isError: boolean;
+  refetch: () => void;
 }
 
 /**
@@ -63,5 +75,7 @@ export function useCurrentVehicle(): CurrentVehicle {
     vehicle: vehicles.find((v) => v.id === id) ?? null,
     vehicles,
     isLoading: list.isLoading,
+    isError: list.isError,
+    refetch: () => void list.refetch(),
   };
 }

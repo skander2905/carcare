@@ -1,10 +1,12 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { setTokenProvider, setUnauthorizedHandler } from '@/lib/api/client';
 import { authApi } from '@/lib/auth/auth-api';
 import { endSession, refreshSession } from '@/lib/auth/session';
 import { getAccessToken, setAccessToken } from '@/lib/auth/token-store';
+import { forgetCurrentVehicle } from '@/lib/vehicles/use-current-vehicle';
 import { type AuthSession, type AuthUser, type LoginInput, type RegisterInput } from '@/lib/auth/types';
 
 /*
@@ -41,6 +43,7 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
+  const queryClient = useQueryClient();
 
   /**
    * Recovers a session on a cold load.
@@ -110,10 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authApi.logout();
     } finally {
       endSession();
+      // The cache and the remembered car belong to the person who just left.
+      queryClient.clear();
+      forgetCurrentVehicle();
       setUser(null);
       setStatus('unauthenticated');
     }
-  }, []);
+  }, [queryClient]);
 
   const adoptProfile = useCallback((updated: AuthUser) => {
     setUser(updated);

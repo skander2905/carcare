@@ -29,7 +29,7 @@ export function AddSheet({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // Changes on every opening, so choosing the same thing twice opens a fresh form.
   const [stamp, setStamp] = useState(0);
-  const { id } = useCurrentVehicle();
+  const { id, isError, refetch } = useCurrentVehicle();
 
   return (
     <Dialog.Root
@@ -75,6 +75,19 @@ export function AddSheet({ children }: { children: ReactNode }) {
                 </li>
               ))}
             </ul>
+          ) : isError ? (
+            <div className="space-y-3">
+              <p role="alert" className="text-sm">
+                Could not load your cars
+              </p>
+              <button
+                type="button"
+                onClick={refetch}
+                className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium"
+              >
+                Try again
+              </button>
+            </div>
           ) : (
             <div className="space-y-3">
               <p className="text-muted-foreground text-sm">Add your car first, then log what it costs.</p>

@@ -16,17 +16,31 @@ import { useCurrentVehicle } from '@/lib/vehicles/use-current-vehicle';
 export default function StartPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const { id, isLoading } = useCurrentVehicle();
+  const { id, isLoading, isError, refetch } = useCurrentVehicle();
 
+  // Waits for the list: until then the id is only a remembered guess.
   useEffect(() => {
-    if (id) router.replace(`/vehicles/${id}`);
-  }, [id, router]);
+    if (!isLoading && id) router.replace(`/vehicles/${id}`);
+  }, [id, isLoading, router]);
 
   if (isLoading || id) {
     return (
       <div className="mx-auto w-full max-w-4xl space-y-3 px-4 py-10 sm:px-6">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="mx-auto flex w-full max-w-md flex-col items-center gap-3 px-4 py-20 text-center">
+        <p role="alert" className="text-sm font-medium">
+          Could not load your cars
+        </p>
+        <Button variant="outline" size="sm" onClick={refetch}>
+          Try again
+        </Button>
       </div>
     );
   }

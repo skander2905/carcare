@@ -464,8 +464,23 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
         </p>
       ) : null}
 
+      {schedules.isError ? (
+        <p role="alert" className="text-destructive text-sm">
+          Could not load this car&apos;s schedules, so saving is paused.{' '}
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto px-0"
+            onClick={() => void schedules.refetch()}
+          >
+            Try again
+          </Button>
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={save.isPending || uploading || schedules.isPending}>
+        <Button type="submit" disabled={save.isPending || uploading || !schedules.data}>
           {uploading ? 'Uploading…' : save.isPending ? 'Saving…' : record ? 'Save changes' : 'Save service'}
         </Button>
         <Button type="button" variant="ghost" disabled={uploading} onClick={onDone}>

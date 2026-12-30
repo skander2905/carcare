@@ -8,6 +8,7 @@ import {
   itemsFor,
   itemsSummary,
   matchingSchedule,
+  scheduleChoosers,
   normaliseCost,
   sumCosts,
   visitTitle,
@@ -117,6 +118,43 @@ describe('a visit with several jobs', () => {
   it('takes the schedule a "Log it" was opened from', () => {
     expect(itemsFor(['TIRES'], schedules, [], { type: 'TIRES', scheduleId: 'old' })).toEqual([
       { type: 'TIRES', scheduleId: 'old' },
+    ]);
+  });
+
+  it('lets a schedule picked by hand win, on a new job and on a saved one', () => {
+    const saved = [{ type: 'OIL_CHANGE' as const, scheduleId: null, scheduleName: null }];
+    expect(
+      itemsFor(['OIL_CHANGE', 'AIR_FILTER'], schedules, saved, undefined, { OIL_CHANGE: 'oil' }),
+    ).toEqual([
+      { type: 'OIL_CHANGE', scheduleId: 'oil' },
+      { type: 'AIR_FILTER', scheduleId: 'air' },
+    ]);
+    expect(itemsFor(['AIR_FILTER'], schedules, [], undefined, { AIR_FILTER: null })).toEqual([
+      { type: 'AIR_FILTER' },
+    ]);
+  });
+
+  it('asks which schedule only when a new job has several of its type', () => {
+    const two = [...schedules, schedule('front', 'TIRES'), schedule('rear', 'TIRES')];
+    const items = itemsFor(['OIL_CHANGE', 'TIRES'], two);
+
+    expect(items).toEqual([{ type: 'OIL_CHANGE', scheduleId: 'oil' }, { type: 'TIRES' }]);
+    expect(scheduleChoosers(items, two)).toEqual([
+      { type: 'TIRES', scheduleId: null, options: [two[3], two[4]] },
+    ]);
+  });
+
+  it('lets a saved job gain or lose its schedule, keeping a paused one on offer', () => {
+    const saved = [
+      { type: 'OIL_CHANGE' as const, scheduleId: null, scheduleName: null },
+      { type: 'TIRES' as const, scheduleId: 'old', scheduleName: 'Old' },
+      { type: 'BRAKE_PADS' as const, scheduleId: null, scheduleName: null },
+    ];
+    const items = itemsFor(['OIL_CHANGE', 'TIRES', 'BRAKE_PADS'], schedules, saved);
+
+    expect(scheduleChoosers(items, schedules, saved)).toEqual([
+      { type: 'OIL_CHANGE', scheduleId: null, options: [schedules[0]] },
+      { type: 'TIRES', scheduleId: 'old', options: [schedules[2]] },
     ]);
   });
 

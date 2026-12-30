@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { FormField } from '@/features/auth/form-field';
 import { MileageInput } from '@/features/vehicles/mileage-input';
 import { AttachmentPicker } from '@/features/expenses/attachment-picker';
@@ -19,11 +20,13 @@ import { incurredAtFromDate, toDateInputValue } from '@/lib/expenses/format';
 import {
   ALL_TYPES,
   COMMON_TYPES,
+  type ScheduleChoices,
   VIDANGE_TYPES,
   isFree,
   itemsFor,
   maintenanceLabel,
   normaliseCost,
+  scheduleChoosers,
   sumCosts,
 } from '@/lib/maintenance/format';
 import { maintenanceApi, maintenanceKeys } from '@/lib/maintenance/maintenance-api';
@@ -87,9 +90,9 @@ export interface MaintenanceFormProps {
  * Logging a visit to the garage, as it appears on the invoice.
  *
  * Everything done is ticked at once: a vidange is the oil, its filter and
- * often the air filter. Each ticked job restarts its own schedule without
- * anyone choosing it. Most invoices show only a total, so that is the one
- * amount asked for; parts and labour are a tap away for those that split them.
+ * often the air filter. Each ticked job restarts its own schedule; which one
+ * is asked only where it cannot be told. Most invoices show only a total, so
+ * that is the one amount asked for; parts and labour are a tap away for those that split them.
  *
  * As on the fuel form, the mileage is a hint and never prefilled.
  */
@@ -145,7 +148,9 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
       return { ...current, types: next };
     });
 
-  const items = itemsFor(values.types, schedules.data ?? [], record?.items, draft);
+  const [chosen, setChosen] = useState<ScheduleChoices>({});
+  const items = itemsFor(values.types, schedules.data ?? [], record?.items, draft, chosen);
+  const choosers = scheduleChoosers(items, schedules.data ?? [], record?.items);
   const restarts = items
     .map((item) => schedules.data?.find((schedule) => schedule.id === item.scheduleId)?.name)
     .filter((name): name is string => Boolean(name));
@@ -262,6 +267,25 @@ export function MaintenanceForm({ vehicleId, currency, record, draft, onDone }: 
               : 'Tick everything they changed.'}
           </p>
         )}
+        {choosers.map(({ type, scheduleId, options }) => (
+          <div key={type} className="space-y-1 pt-1">
+            <Label htmlFor={id(`schedule-${type}`)}>{maintenanceLabel(type)} counts toward</Label>
+            <NativeSelect
+              id={id(`schedule-${type}`)}
+              value={scheduleId ?? ''}
+              onChange={(event) =>
+                setChosen((current) => ({ ...current, [type]: event.target.value || null }))
+              }
+            >
+              <option value="">No schedule</option>
+              {options.map((schedule) => (
+                <option key={schedule.id} value={schedule.id}>
+                  {schedule.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        ))}
       </fieldset>
 
       <div className="grid gap-3 sm:grid-cols-2">

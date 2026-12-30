@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
+  Archive,
   Bell,
   Car,
   ChevronRight,
@@ -83,6 +84,14 @@ export default function MorePage() {
           />
           <Row href={`/vehicles/${id}/mileage`} label="Mileage" hint="Every reading" Icon={Gauge} />
           {trackFuel ? <Row href={`/vehicles/${id}/fuel`} label="Fuel" hint="Fill-ups" Icon={Fuel} /> : null}
+          {vehicle ? (
+            <Row
+              href={`/vehicles/${id}/details#archive`}
+              label="Archive this car"
+              hint="No longer have it? Its history is kept"
+              Icon={Archive}
+            />
+          ) : null}
         </Group>
       ) : null}
 

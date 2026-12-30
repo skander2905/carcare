@@ -173,28 +173,61 @@ export function visitTitle(items: { type: MaintenanceType }[]): string {
   return rest.length > 0 ? `${maintenanceLabel(first.type)} +${rest.length}` : maintenanceLabel(first.type);
 }
 
+/** A schedule picked by hand for a job; null is "none". */
+export type ScheduleChoices = Partial<Record<MaintenanceType, string | null>>;
+
 /**
  * The ticked jobs as the API wants them, each with the schedule it restarts.
  *
- * A job already on the visit keeps the link it was saved with, so editing a
- * date never re-points an old visit at a schedule created since. A job opened
- * from a schedule's "Log it" takes that schedule. Anything else takes the one
- * active schedule of its type.
+ * A schedule picked by hand wins. Otherwise a job already on the visit keeps
+ * the link it was saved with, so editing a date never re-points an old visit
+ * at a schedule created since. A job opened from a schedule's "Log it" takes
+ * that schedule. Anything else takes the one active schedule of its type.
  */
 export function itemsFor(
   types: MaintenanceType[],
   schedules: Schedule[],
   saved: MaintenanceItem[] = [],
   draft?: { type: MaintenanceType; scheduleId: string },
+  chosen: ScheduleChoices = {},
 ): MaintenanceItemInput[] {
   return types.map((type) => {
+    const picked = chosen[type];
     const known = saved.find((item) => item.type === type);
-    const scheduleId = known
-      ? known.scheduleId
-      : draft?.type === type
-        ? draft.scheduleId
-        : (matchingSchedule(type, schedules)?.id ?? null);
+    const scheduleId =
+      picked !== undefined
+        ? picked
+        : known
+          ? known.scheduleId
+          : draft?.type === type
+            ? draft.scheduleId
+            : (matchingSchedule(type, schedules)?.id ?? null);
     return scheduleId ? { type, scheduleId } : { type };
+  });
+}
+
+export interface ScheduleChooser {
+  type: MaintenanceType;
+  scheduleId: string | null;
+  options: Schedule[];
+}
+
+/**
+ * The jobs whose schedule has to be asked for: a new job with several
+ * schedules of its type, where guessing would restart the wrong one, and any
+ * saved job that has a schedule to gain or lose.
+ */
+export function scheduleChoosers(
+  items: MaintenanceItemInput[],
+  schedules: Schedule[],
+  saved: MaintenanceItem[] = [],
+): ScheduleChooser[] {
+  return items.flatMap(({ type, scheduleId = null }) => {
+    const known = saved.find((item) => item.type === type);
+    // A link already held stays on offer even if its schedule was paused since.
+    const held = [scheduleId, known?.scheduleId];
+    const options = schedules.filter((s) => (s.type === type && s.isActive) || held.includes(s.id));
+    return options.length >= (known ? 1 : 2) ? [{ type, scheduleId, options }] : [];
   });
 }
 

@@ -70,9 +70,19 @@ export function useCurrentVehicle(): CurrentVehicle {
   const remembered = stored && (list.isLoading || vehicles.some((v) => v.id === stored)) ? stored : null;
   const id = inAddress ?? remembered ?? vehicles[0]?.id ?? null;
 
+  const listed = vehicles.find((v) => v.id === id) ?? null;
+
+  // An archived car is not in the list, yet its pages still need its name.
+  const unlisted = useQuery({
+    queryKey: vehicleKeys.detail(inAddress ?? ''),
+    queryFn: () => vehiclesApi.get(inAddress ?? ''),
+    enabled: inAddress !== null && list.isSuccess && !listed,
+    retry: false,
+  });
+
   return {
     id,
-    vehicle: vehicles.find((v) => v.id === id) ?? null,
+    vehicle: listed ?? (inAddress ? (unlisted.data ?? null) : null),
     vehicles,
     isLoading: list.isLoading,
     isError: list.isError,

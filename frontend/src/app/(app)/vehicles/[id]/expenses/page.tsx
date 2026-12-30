@@ -1,93 +1,31 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { ExpenseLedger } from '@/features/expenses/expense-ledger';
-import { ApiError } from '@/lib/api/client';
+import { VehiclePage } from '@/features/vehicles/vehicle-page';
+import { useNewIntent } from '@/lib/navigation/use-new-intent';
 import { vehicleTitle } from '@/lib/vehicles/format';
-import { vehicleKeys, vehiclesApi } from '@/lib/vehicles/vehicles-api';
 
 function VehicleExpenses() {
-  const { id } = useParams<{ id: string }>();
-  // `?new=` arrives from the Add button, and opens the form.
-  const startAdding = useSearchParams().get('new') !== null;
-
-  const vehicle = useQuery({
-    queryKey: vehicleKeys.detail(id),
-    queryFn: () => vehiclesApi.get(id),
-    retry: false,
-  });
-
-  // Same answer as the vehicle page: absent, or not yours, deliberately alike.
-  if (vehicle.error instanceof ApiError && vehicle.error.status === 404) {
-    return (
-      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-16 text-center sm:px-6">
-        <h1 className="text-xl font-semibold">Vehicle not found</h1>
-        <p className="text-muted-foreground text-sm">
-          It may have been deleted, or it belongs to someone else.
-        </p>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/vehicles">Back to vehicles</Link>
-        </Button>
-      </div>
-    );
-  }
+  const stamp = useNewIntent();
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-10 sm:px-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/vehicles/${id}`}>
-          <ArrowLeft className="size-4" aria-hidden />
-          {vehicle.data ? vehicleTitle(vehicle.data) : 'Vehicle'}
-        </Link>
-      </Button>
-
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Costs</h1>
-        {vehicle.data ? (
-          <p className="text-muted-foreground text-sm">
-            Every cost for {vehicleTitle(vehicle.data)} · {vehicle.data.licensePlate}
-          </p>
-        ) : null}
-      </div>
-
-      {/*
-       * The ledger waits for the vehicle, because the vehicle says which
-       * currency its amounts are in. Rendering first and labelling them with a
-       * guess would show a shared member the wrong unit until the vehicle loads.
-       */}
-      {vehicle.data ? (
-        <ExpenseLedger vehicleId={id} currency={vehicle.data.currency} startAdding={startAdding} />
-      ) : vehicle.isError ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm font-medium">
-            Could not load this vehicle
-          </p>
-          <p className="text-muted-foreground text-sm">
-            {vehicle.error instanceof Error ? vehicle.error.message : 'Something went wrong.'}
-          </p>
-          <Button variant="outline" size="sm" onClick={() => void vehicle.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <Skeleton className="h-9 w-36" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+    <VehiclePage
+      title="Costs"
+      subtitle={(vehicle) => `Every cost for ${vehicleTitle(vehicle)} · ${vehicle.licensePlate}`}
+    >
+      {/* The ledger waits for the car, because the car says which currency its amounts are in. */}
+      {(vehicle) => (
+        // A new stamp remounts the ledger, so Add opens a fresh form each time.
+        <ExpenseLedger
+          key={stamp ?? 'list'}
+          vehicleId={vehicle.id}
+          currency={vehicle.currency}
+          startAdding={stamp !== null}
+        />
       )}
-    </div>
+    </VehiclePage>
   );
-}
-
-/** A new `?new=` value remounts the page, so Add opens a fresh form each time. */
-function Keyed() {
-  return <VehicleExpenses key={useSearchParams().get('new') ?? 'list'} />;
 }
 
 export default function VehicleExpensesPage() {
@@ -95,7 +33,7 @@ export default function VehicleExpensesPage() {
   // needs a boundary or the build fails on the prerender — as on /login.
   return (
     <Suspense fallback={null}>
-      <Keyed />
+      <VehicleExpenses />
     </Suspense>
   );
 }

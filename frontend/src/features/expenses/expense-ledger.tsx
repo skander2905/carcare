@@ -89,7 +89,7 @@ function DeleteButton({ expense, currency }: { expense: Expense; currency: strin
 
 export interface ExpenseLedgerProps {
   vehicleId: string;
-  /** The vehicle's currency, never the viewer's — see RecentExpenses. */
+  /** The vehicle's currency, never the viewer's. */
   currency: string;
   startAdding?: boolean;
 }

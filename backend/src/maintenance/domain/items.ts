@@ -26,9 +26,18 @@ export function resolveItems(input: ItemInput[]): ItemsResult {
   if (input.length === 0) return { ok: false, message: 'items must name at least one thing that was done' };
 
   const seen = new Set<MaintenanceType>();
-  for (const { type } of input) {
+  const linked = new Set<string>();
+  for (const item of input) {
+    // Validation lets a nested array through as an item, so the type is checked again here.
+    if (!ORDER.includes(item?.type)) return { ok: false, message: 'items must each name a maintenance type' };
+    const { type, scheduleId } = item;
     if (seen.has(type)) return { ok: false, message: `items lists ${type} more than once` };
     seen.add(type);
+    if (!scheduleId) continue;
+    // One visit counts once toward a schedule.
+    if (linked.has(scheduleId))
+      return { ok: false, message: 'items names the same scheduleId more than once' };
+    linked.add(scheduleId);
   }
 
   const items = input.map(({ type, scheduleId }) => ({ type, scheduleId: scheduleId ?? null }));

@@ -262,6 +262,31 @@ describe('Maintenance (e2e)', () => {
       expect(response.status).toBe(400);
       expect(response.body.message).toContain('scheduleId');
     });
+
+    it('refuses an item that names no type', async () => {
+      await me()
+        .post(`/vehicles/${vehicleId}/maintenance`)
+        .send({ items: [[]], odometerKm: 110_000, totalCost: '1' })
+        .expect(400);
+      expect(await prisma.maintenanceRecord.count()).toBe(0);
+    });
+
+    it('refuses two jobs counting toward the same schedule', async () => {
+      const oil = await schedule({ type: 'OIL_CHANGE', intervalKm: 10_000 });
+
+      const response = await me()
+        .post(`/vehicles/${vehicleId}/maintenance`)
+        .send({
+          items: [
+            { type: 'OIL_CHANGE', scheduleId: oil.id },
+            { type: 'OIL_FILTER', scheduleId: oil.id },
+          ],
+          odometerKm: 110_000,
+          totalCost: '1',
+        });
+      expect(response.status).toBe(400);
+      expect(response.body.message).toContain('scheduleId');
+    });
   });
 
   describe('the ledger', () => {

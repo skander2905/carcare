@@ -28,6 +28,19 @@ describe('resolveItems', () => {
     const result = resolveItems([{ type: MaintenanceType.TIRES }, { type: MaintenanceType.TIRES }]);
     expect(result).toEqual({ ok: false, message: 'items lists TIRES more than once' });
   });
+
+  it('refuses an item that names no type', () => {
+    const result = resolveItems([[] as unknown as { type: MaintenanceType }]);
+    expect(result).toEqual({ ok: false, message: 'items must each name a maintenance type' });
+  });
+
+  it('refuses two jobs counting toward the same schedule', () => {
+    const result = resolveItems([
+      { type: MaintenanceType.OIL_CHANGE, scheduleId: 'oil' },
+      { type: MaintenanceType.OIL_FILTER, scheduleId: 'oil' },
+    ]);
+    expect(result).toEqual({ ok: false, message: 'items names the same scheduleId more than once' });
+  });
 });
 
 describe('ledgerCategory', () => {

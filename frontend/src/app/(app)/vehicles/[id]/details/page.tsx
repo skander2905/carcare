@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +26,12 @@ function Spec({ label, value }: { label: string; value: string | null }) {
 
 function Details({ vehicle }: { vehicle: Vehicle }) {
   const queryClient = useQueryClient();
+  const archiveCard = useRef<HTMLDivElement>(null);
+
+  // The card renders after the car loads, too late for the browser's own jump to #archive.
+  useEffect(() => {
+    if (window.location.hash === '#archive') archiveCard.current?.scrollIntoView({ block: 'center' });
+  }, []);
 
   const archive = useMutation({
     mutationFn: (isArchived: boolean) => vehiclesApi.update(vehicle.id, { isArchived }),
@@ -58,7 +65,7 @@ function Details({ vehicle }: { vehicle: Vehicle }) {
 
       <CarPapersCard vehicleId={vehicle.id} />
 
-      <Card>
+      <Card ref={archiveCard} id="archive">
         <CardHeader>
           <CardTitle className="text-base">
             {vehicle.archivedAt ? 'Archived' : 'No longer have this car?'}
